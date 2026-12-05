@@ -267,18 +267,40 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS watched_at TIMESTAMPTZ;
 
--- Tắt RLS & cấp quyền truy cập bảng qua Supabase REST API (anon / sb_publishable key)
-ALTER TABLE users DISABLE ROW LEVEL SECURITY;
-ALTER TABLE categories DISABLE ROW LEVEL SECURITY;
-ALTER TABLE cities DISABLE ROW LEVEL SECURITY;
-ALTER TABLE cinemas DISABLE ROW LEVEL SECURITY;
-ALTER TABLE rooms DISABLE ROW LEVEL SECURITY;
-ALTER TABLE films DISABLE ROW LEVEL SECURITY;
-ALTER TABLE showtimes DISABLE ROW LEVEL SECURITY;
-ALTER TABLE comments DISABLE ROW LEVEL SECURITY;
-ALTER TABLE promotions DISABLE ROW LEVEL SECURITY;
-ALTER TABLE combofoods DISABLE ROW LEVEL SECURITY;
-ALTER TABLE orders DISABLE ROW LEVEL SECURITY;
+-- Bật RLS kèm Policy chuẩn cho phép ứng dụng Movix (anon / authenticated / sb_publishable key) đọc & đồng bộ 11 bảng
+DO $$
+DECLARE
+    tbl TEXT;
+    tables TEXT[] := ARRAY[
+        'users',
+        'categories',
+        'cities',
+        'cinemas',
+        'rooms',
+        'films',
+        'showtimes',
+        'comments',
+        'promotions',
+        'combofoods',
+        'orders'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY tables LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS "movix_public_access" ON public.%I', tbl);
+        EXECUTE format(
+            'CREATE POLICY "movix_public_access" ON public.%I FOR ALL TO anon, authenticated USING (true) WITH CHECK (true)',
+            tbl
+        );
+    END LOOP;
+END $$;
+
+-- View tương thích public.movies ánh xạ trực tiếp từ public.films (không trùng lặp dữ liệu, tuân thủ RLS security_invoker)
+CREATE OR REPLACE VIEW public.movies
+WITH (security_invoker = true) AS
+SELECT * FROM public.films;
 
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';
