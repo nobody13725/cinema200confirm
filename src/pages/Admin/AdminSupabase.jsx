@@ -2,6 +2,8 @@ import React, { useState, useEffect } from "react";
 import {
   getSupabaseConfig,
   saveSupabaseConfig,
+  getSupabaseSyncStatus,
+  subscribeSupabaseSyncStatus,
   dbService,
 } from "../../lib/supabaseClient.js";
 
@@ -25,11 +27,13 @@ export default function AdminSupabase() {
   const [isTesting, setIsTesting] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState(null);
+  const [remoteSyncStatus, setRemoteSyncStatus] = useState(getSupabaseSyncStatus);
   const [copiedKind, setCopiedKind] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     setConfig(getSupabaseConfig());
+    return subscribeSupabaseSyncStatus(setRemoteSyncStatus);
   }, []);
 
   const handleSave = (e) => {
@@ -136,6 +140,18 @@ export default function AdminSupabase() {
           <h2>Quản Lý Cơ Sở Dữ Liệu & Supabase</h2>
           <p className="admin-subtitle">
             Cấu hình Supabase (hỗ trợ cả khóa Publishable mới <code>sb_publishable_...</code> và Anon Key), chạy SQL nâng cấp 11 bảng và đồng bộ hai chiều.
+          </p>
+          <p className="admin-subtitle" role="status" aria-live="polite">
+            Đồng bộ:{" "}
+            {remoteSyncStatus.state === "connected"
+              ? "Đã kết nối Realtime"
+              : remoteSyncStatus.state === "syncing"
+                ? "Đang đồng bộ..."
+                : remoteSyncStatus.state === "connecting"
+                  ? "Đang kết nối Supabase..."
+                  : remoteSyncStatus.state === "error"
+                    ? `Lỗi: ${remoteSyncStatus.error}`
+                    : "Chưa bật (kiểm tra cấu hình Supabase)"}
           </p>
         </div>
       </div>

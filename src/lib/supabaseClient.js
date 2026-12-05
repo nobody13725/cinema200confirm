@@ -18,6 +18,7 @@ import {
 const STORAGE_KEY_DB = "movix_db_v7";
 const STORAGE_KEY_CONFIG = "movix_supabase_config_v1";
 const STORAGE_KEY_AUTH = "movix_current_user_v2";
+const STORAGE_KEY_REMOTE_SYNCED = "movix_supabase_synced_v1";
 
 export const authService = {
   getCurrentUser() {
@@ -92,9 +93,24 @@ export function getSupabaseConfig() {
 
 export function saveSupabaseConfig(url, anonKey) {
   const config = { url: url.trim(), anonKey: anonKey.trim() };
+  const previousConfig = getSupabaseConfig();
   localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config));
-  // Reset cached client
+  if (previousConfig.url === config.url && previousConfig.anonKey === config.anonKey) {
+    if (!syncChannel && !syncStartupPromise) void initializeSupabaseSync();
+    return config;
+  }
+
+  const previousClient = cachedClient;
   cachedClient = null;
+  if (syncChannel) {
+    void previousClient?.removeChannel(syncChannel);
+    syncChannel = null;
+  }
+  if (autoSyncTimer) clearTimeout(autoSyncTimer);
+  autoSyncTimer = null;
+  pendingSyncChanges = {};
+  syncStartupPromise = null;
+  void initializeSupabaseSync();
   return config;
 }
 
@@ -119,6 +135,13 @@ function initLocalDb() {
   if (existing) {
     try {
       const db = JSON.parse(existing);
+      if (localStorage.getItem(STORAGE_KEY_REMOTE_SYNCED) === "true") {
+        for (const table of SYNC_TABLES) {
+          if (!Array.isArray(db[table])) db[table] = [];
+        }
+        if (!Array.isArray(db.banners)) db.banners = [...INITIAL_BANNERS];
+        return db;
+      }
       let changed = false;
 
       // Bảo đảm mảng promotions luôn đầy đủ và có các mã mới nhất
@@ -315,9 +338,247 @@ function getDb() {
   return initLocalDb();
 }
 
-function saveDb(db) {
+const SYNC_TABLES = [
+  "cities",
+  "categories",
+  "users",
+  "cinemas",
+  "rooms",
+  "films",
+  "combofoods",
+  "promotions",
+  "showtimes",
+  "comments",
+  "orders",
+];
+
+const DELETE_TABLE_ORDER = [
+  "orders",
+  "comments",
+  "showtimes",
+  "rooms",
+  "cinemas",
+  "films",
+  "users",
+  "promotions",
+  "combofoods",
+  "categories",
+  "cities",
+];
+
+let syncChannel = null;
+let syncStartupPromise = null;
+let autoSyncTimer = null;
+let realtimeRefreshTimer = null;
+let syncInFlight = null;
+let pendingSyncChanges = {};
+let syncRetryDelay = 3000;
+let syncStatus = { state: "disabled", error: null, syncedAt: null };
+const syncStatusSubscribers = new Set();
+
+function publishSyncStatus(state, error = null) {
+  syncStatus = { ...syncStatus, state, error };
+  syncStatusSubscribers.forEach((callback) => callback(syncStatus));
+}
+
+export function getSupabaseSyncStatus() {
+  return { ...syncStatus };
+}
+
+export function subscribeSupabaseSyncStatus(callback) {
+  syncStatusSubscribers.add(callback);
+  callback(getSupabaseSyncStatus());
+  return () => {
+    syncStatusSubscribers.delete(callback);
+  };
+}
+
+function cloneDb(db) {
+  return JSON.parse(JSON.stringify(db));
+}
+
+function getDbChanges(previous, next) {
+  const changes = {};
+  for (const table of SYNC_TABLES) {
+    const previousRows = Array.isArray(previous?.[table]) ? previous[table] : [];
+    const nextRows = Array.isArray(next?.[table]) ? next[table] : [];
+    const previousById = new Map(previousRows.map((row) => [String(row.id), row]));
+    const nextById = new Map(nextRows.map((row) => [String(row.id), row]));
+    const upsertIds = new Set();
+    const deleteIds = new Set();
+
+    for (const [id, row] of nextById) {
+      if (!previousById.has(id) || JSON.stringify(previousById.get(id)) !== JSON.stringify(row)) {
+        upsertIds.add(id);
+      }
+    }
+    for (const id of previousById.keys()) {
+      if (!nextById.has(id)) deleteIds.add(id);
+    }
+
+    if (upsertIds.size || deleteIds.size) changes[table] = { upsertIds, deleteIds };
+  }
+  return changes;
+}
+
+function hasDbChanges(changes) {
+  return Object.values(changes).some((change) => change.upsertIds.size || change.deleteIds.size);
+}
+
+function mergePendingChanges(changes) {
+  for (const [table, change] of Object.entries(changes)) {
+    const pending = pendingSyncChanges[table] || {
+      upsertIds: new Set(),
+      deleteIds: new Set(),
+    };
+    for (const id of change.upsertIds) {
+      pending.upsertIds.add(id);
+      pending.deleteIds.delete(id);
+    }
+    for (const id of change.deleteIds) {
+      pending.deleteIds.add(id);
+      pending.upsertIds.delete(id);
+    }
+    pendingSyncChanges[table] = pending;
+  }
+}
+
+function scheduleAutoSync(changes) {
+  if (!hasDbChanges(changes) || !getSupabaseClient()) return;
+  mergePendingChanges(changes);
+  if (autoSyncTimer) clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(() => {
+    autoSyncTimer = null;
+    void flushAutoSync();
+  }, 600);
+}
+
+async function flushAutoSync() {
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+    autoSyncTimer = null;
+  }
+  if (syncInFlight) {
+    await syncInFlight;
+    return hasDbChanges(pendingSyncChanges) ? flushAutoSync() : true;
+  }
+  if (!hasDbChanges(pendingSyncChanges)) return true;
+  if (!getSupabaseClient()) return false;
+
+  const changes = pendingSyncChanges;
+  pendingSyncChanges = {};
+  const db = cloneDb(getDb());
+  publishSyncStatus("syncing");
+  syncInFlight = dbService.pushSeedToRemote({ automatic: true, changes, db });
+
+  try {
+    await syncInFlight;
+    syncRetryDelay = 3000;
+    syncStatus = { ...syncStatus, syncedAt: new Date().toISOString() };
+    publishSyncStatus("connected");
+    return true;
+  } catch (error) {
+    mergePendingChanges(changes);
+    publishSyncStatus("error", error.message || "Không thể đồng bộ dữ liệu lên Supabase.");
+    console.error("Supabase auto-sync failed; local changes are queued for retry.", error);
+    if (!autoSyncTimer) {
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        void flushAutoSync();
+      }, syncRetryDelay);
+      syncRetryDelay = Math.min(syncRetryDelay * 2, 30000);
+    }
+    return false;
+  } finally {
+    syncInFlight = null;
+  }
+}
+
+function scheduleRealtimeRefresh() {
+  if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+  realtimeRefreshTimer = setTimeout(async () => {
+    realtimeRefreshTimer = null;
+    try {
+      if (syncStartupPromise) await syncStartupPromise;
+      if (!(await flushAutoSync())) return;
+      publishSyncStatus("syncing");
+      await dbService.pullFromRemote({ automatic: true });
+      syncStatus = { ...syncStatus, syncedAt: new Date().toISOString() };
+      publishSyncStatus("connected");
+    } catch (error) {
+      publishSyncStatus("error", error.message || "Không thể nhận cập nhật từ Supabase.");
+      console.error("Supabase realtime refresh failed.", error);
+    }
+  }, 350);
+}
+
+export async function initializeSupabaseSync() {
+  if (syncStartupPromise) return syncStartupPromise;
+  const client = getSupabaseClient();
+  if (!client) {
+    publishSyncStatus("disabled");
+    return;
+  }
+
+  syncStartupPromise = (async () => {
+    publishSyncStatus("connecting");
+    if (syncChannel) {
+      await client.removeChannel(syncChannel);
+      syncChannel = null;
+    }
+
+    let channel = client.channel("movix-database-sync");
+    for (const table of SYNC_TABLES) {
+      channel = channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table },
+        scheduleRealtimeRefresh
+      );
+    }
+    syncChannel = channel.subscribe((status, error) => {
+      if (status === "SUBSCRIBED") {
+        if (syncStatus.state === "connecting") publishSyncStatus("connected");
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        const message = error?.message || `Realtime channel status: ${status}`;
+        publishSyncStatus("error", message);
+        console.error("Supabase Realtime connection failed.", error || status);
+      } else if (status === "CLOSED") {
+        publishSyncStatus("connecting");
+      }
+    });
+
+    const initialDb = cloneDb(getDb());
+    const result = await dbService.pullFromRemote({ automatic: true });
+    if (result.count === 0) {
+      saveDb(initialDb, { sync: false });
+      await dbService.pushSeedToRemote({ automatic: true, db: initialDb });
+    }
+    localStorage.setItem(STORAGE_KEY_REMOTE_SYNCED, "true");
+    syncStatus = { ...syncStatus, syncedAt: new Date().toISOString() };
+    publishSyncStatus("connected");
+  })();
+
+  try {
+    await syncStartupPromise;
+  } catch (error) {
+    publishSyncStatus("error", error.message || "Không thể khởi tạo đồng bộ Supabase.");
+    console.error("Supabase sync initialization failed.", error);
+  } finally {
+    syncStartupPromise = null;
+  }
+}
+
+function saveDb(db, { sync = true } = {}) {
+  let previous = null;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_DB);
+    previous = saved ? JSON.parse(saved) : null;
+  } catch (error) {
+    console.error("Không thể đọc dữ liệu cũ để đồng bộ thay đổi:", error);
+  }
   localStorage.setItem(STORAGE_KEY_DB, JSON.stringify(db));
   notifySubscribers();
+  if (sync) scheduleAutoSync(getDbChanges(previous, db));
 }
 
 export const cfService = {
@@ -1107,9 +1368,11 @@ export const dbService = {
   },
   resetDefaultData() {
     requireAdminRole("khôi phục dữ liệu mặc định");
+    const previous = cloneDb(getDb());
     localStorage.removeItem(STORAGE_KEY_DB);
     const fresh = initLocalDb();
     notifySubscribers();
+    scheduleAutoSync(getDbChanges(previous, fresh));
     return fresh;
   },
 
@@ -1130,26 +1393,29 @@ export const dbService = {
     }
   },
 
-  async pushSeedToRemote() {
-    requireAdminRole("đồng bộ dữ liệu lên Supabase");
+  async pushSeedToRemote({ automatic = false, changes = null, db: dbSnapshot = null } = {}) {
+    if (!automatic) requireAdminRole("đồng bộ dữ liệu lên Supabase");
     const client = getSupabaseClient();
     if (!client) {
       throw new Error("Chưa cấu hình Supabase Project URL và Anon/Publishable Key.");
     }
-    const db = getDb();
+    const db = dbSnapshot || getDb();
     const catTitleMap = new Map((db.categories || []).map((c) => [c.id, c.title]));
 
     const upsertTable = async (table, rows) => {
-      if (!rows || rows.length === 0) return 0;
+      const selectedRows = changes
+        ? rows.filter((row) => changes[table]?.upsertIds.has(String(row.id)))
+        : rows;
+      if (!selectedRows || selectedRows.length === 0) return 0;
       const chunkSize = 100;
-      for (let i = 0; i < rows.length; i += chunkSize) {
-        const chunk = rows.slice(i, i + chunkSize);
+      for (let i = 0; i < selectedRows.length; i += chunkSize) {
+        const chunk = selectedRows.slice(i, i + chunkSize);
         const { error } = await client.from(table).upsert(chunk, { onConflict: "id" });
         if (error) {
           throw new Error(`Lỗi bảng "${table}": ${error.message}`);
         }
       }
-      return rows.length;
+      return selectedRows.length;
     };
 
     const validCityIds = new Set((db.cities || []).map((c) => c.id));
@@ -1363,17 +1629,27 @@ export const dbService = {
       }))
     );
 
+    for (const table of DELETE_TABLE_ORDER) {
+      const ids = [...(changes?.[table]?.deleteIds || [])];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error } = await client.from(table).delete().in("id", ids.slice(i, i + 100));
+        if (error) throw new Error(`Lỗi xóa dữ liệu bảng "${table}": ${error.message}`);
+      }
+      if (ids.length) breakdown[table] = Number(breakdown[table] || 0) + ids.length;
+    }
+
     const totalCount = Object.values(breakdown).reduce((sum, n) => sum + Number(n || 0), 0);
     return { ok: true, count: totalCount, breakdown };
   },
 
-  async pullFromRemote() {
-    requireAdminRole("tải dữ liệu từ Supabase");
+  async pullFromRemote({ automatic = false } = {}) {
+    if (!automatic) requireAdminRole("tải dữ liệu từ Supabase");
     const client = getSupabaseClient();
     if (!client) {
       throw new Error("Chưa cấu hình Supabase Project URL và Key.");
     }
 
+    const localBeforePull = cloneDb(getDb());
     const fetchTable = async (table) => {
       const { data, error } = await client.from(table).select("*");
       if (error) throw new Error(`Lỗi đọc bảng "${table}": ${error.message}`);
@@ -1407,17 +1683,18 @@ export const dbService = {
     ]);
 
     const db = getDb();
+    const concurrentChanges = getDbChanges(localBeforePull, db);
     const breakdown = {};
 
-    if (citiesRaw.length > 0) {
+    if (citiesRaw.length > 0 || automatic) {
       db.cities = citiesRaw.map((c) => ({ id: c.id, name: c.name }));
       breakdown.cities = db.cities.length;
     }
-    if (categoriesRaw.length > 0) {
+    if (categoriesRaw.length > 0 || automatic) {
       db.categories = categoriesRaw.map((c) => ({ id: c.id, title: c.title }));
       breakdown.categories = db.categories.length;
     }
-    if (usersRaw.length > 0) {
+    if (usersRaw.length > 0 || automatic) {
       db.users = usersRaw.map((u) => ({
         id: u.id,
         username: u.username || "",
@@ -1434,7 +1711,7 @@ export const dbService = {
       }));
       breakdown.users = db.users.length;
     }
-    if (cinemasRaw.length > 0) {
+    if (cinemasRaw.length > 0 || automatic) {
       db.cinemas = cinemasRaw.map((c) => ({
         id: c.id,
         name: c.name,
@@ -1449,7 +1726,7 @@ export const dbService = {
       }));
       breakdown.cinemas = db.cinemas.length;
     }
-    if (roomsRaw.length > 0) {
+    if (roomsRaw.length > 0 || automatic) {
       db.rooms = roomsRaw.map((r) => ({
         id: r.id,
         cinemaId: r.cinema_id || "",
@@ -1458,7 +1735,7 @@ export const dbService = {
       }));
       breakdown.rooms = db.rooms.length;
     }
-    if (filmsRaw.length > 0) {
+    if (filmsRaw.length > 0 || automatic) {
       const catTitleMap = new Map((db.categories || []).map((c) => [c.id, c.title]));
       db.films = filmsRaw.map((f) => {
         const catIds = Array.isArray(f.category_ids) ? f.category_ids : [];
@@ -1487,7 +1764,7 @@ export const dbService = {
       });
       breakdown.films = db.films.length;
     }
-    if (combofoodsRaw.length > 0) {
+    if (combofoodsRaw.length > 0 || automatic) {
       db.combofoods = combofoodsRaw.map((cb) => ({
         id: cb.id,
         name: cb.name,
@@ -1498,7 +1775,7 @@ export const dbService = {
       }));
       breakdown.combofoods = db.combofoods.length;
     }
-    if (promotionsRaw.length > 0) {
+    if (promotionsRaw.length > 0 || automatic) {
       db.promotions = promotionsRaw.map((p) => ({
         id: p.id,
         code: p.code,
@@ -1517,7 +1794,7 @@ export const dbService = {
       }));
       breakdown.promotions = db.promotions.length;
     }
-    if (showtimesRaw.length > 0) {
+    if (showtimesRaw.length > 0 || automatic) {
       db.showtimes = showtimesRaw.map((s) => ({
         id: s.id,
         filmId: s.film_id,
@@ -1535,7 +1812,7 @@ export const dbService = {
       }));
       breakdown.showtimes = db.showtimes.length;
     }
-    if (commentsRaw.length > 0) {
+    if (commentsRaw.length > 0 || automatic) {
       db.comments = commentsRaw.map((cm) => ({
         id: cm.id,
         userId: cm.user_id,
@@ -1553,7 +1830,7 @@ export const dbService = {
       }));
       breakdown.comments = db.comments.length;
     }
-    if (ordersRaw.length > 0) {
+    if (ordersRaw.length > 0 || automatic) {
       db.orders = ordersRaw.map((o) => ({
         id: o.id,
         ticketCode: o.ticket_code,
@@ -1595,7 +1872,28 @@ export const dbService = {
       breakdown.orders = db.orders.length;
     }
 
-    saveDb(db);
+    for (const table of SYNC_TABLES) {
+      const tableChanges = concurrentChanges[table];
+      if (!tableChanges) continue;
+      const currentRows = new Map((getDb()[table] || []).map((row) => [String(row.id), row]));
+      const mergedRows = new Map((db[table] || []).map((row) => [String(row.id), row]));
+      for (const id of tableChanges.deleteIds) mergedRows.delete(id);
+      for (const id of tableChanges.upsertIds) {
+        if (currentRows.has(id)) mergedRows.set(id, currentRows.get(id));
+      }
+      db[table] = [...mergedRows.values()];
+    }
+
+    if (automatic) localStorage.setItem(STORAGE_KEY_REMOTE_SYNCED, "true");
+    saveDb(db, { sync: false });
+    if (hasDbChanges(concurrentChanges)) {
+      mergePendingChanges(concurrentChanges);
+      if (autoSyncTimer) clearTimeout(autoSyncTimer);
+      autoSyncTimer = setTimeout(() => {
+        autoSyncTimer = null;
+        void flushAutoSync();
+      }, 600);
+    }
     const totalCount = Object.values(breakdown).reduce((sum, n) => sum + Number(n || 0), 0);
     return { ok: true, count: totalCount, breakdown };
   },

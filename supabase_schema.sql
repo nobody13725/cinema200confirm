@@ -295,6 +295,40 @@ BEGIN
     END LOOP;
 END $$;
 
+-- Đưa các bảng nghiệp vụ vào publication để ứng dụng nhận cập nhật Realtime
+DO $$
+DECLARE
+    tbl TEXT;
+    tables TEXT[] := ARRAY[
+        'users',
+        'categories',
+        'cities',
+        'cinemas',
+        'rooms',
+        'films',
+        'showtimes',
+        'comments',
+        'promotions',
+        'combofoods',
+        'orders'
+    ];
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
+        FOREACH tbl IN ARRAY tables LOOP
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_publication_tables
+                WHERE pubname = 'supabase_realtime'
+                  AND schemaname = 'public'
+                  AND tablename = tbl
+            ) THEN
+                EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', tbl);
+            END IF;
+        END LOOP;
+    ELSE
+        RAISE EXCEPTION 'Supabase Realtime publication "supabase_realtime" was not found';
+    END IF;
+END $$;
+
 -- View tương thích public.movies ánh xạ trực tiếp từ public.films (không trùng lặp dữ liệu, tuân thủ RLS security_invoker)
 CREATE OR REPLACE VIEW public.movies
 WITH (security_invoker = true) AS
