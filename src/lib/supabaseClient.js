@@ -17,36 +17,121 @@ import {
 
 const STORAGE_KEY_DB = "movix_db_v7";
 const STORAGE_KEY_CONFIG = "movix_supabase_config_v1";
-const STORAGE_KEY_AUTH = "movix_current_user_v2";
 const STORAGE_KEY_REMOTE_SYNCED = "movix_supabase_synced_v1";
+const LEGACY_STORAGE_KEY_AUTH = "movix_current_user_v2";
+const USER_PROFILE_COLUMNS = "id,auth_user_id,username,full_name,email,phone,address,avatar,role,status,point,tier";
+let authenticatedUser = null;
+let legacyCredentialsCleaned = false;
 
 export const authService = {
   getCurrentUser() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_AUTH);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
+    return authenticatedUser;
   },
   setCurrentUser(user) {
-    if (!user) {
-      localStorage.removeItem(STORAGE_KEY_AUTH);
-    } else {
-      localStorage.setItem(STORAGE_KEY_AUTH, JSON.stringify(user));
+    authenticatedUser = user;
+  },
+  async restoreCurrentUser() {
+    const client = getSupabaseClient();
+    if (!client) {
+      this.setCurrentUser(null);
+      return null;
+    }
+
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
+      this.setCurrentUser(null);
+      clearCachedAccountData();
+      return null;
+    }
+
+    const { data, error } = await client.auth.getUser();
+    if (error) throw error;
+    const profile = await getAuthenticatedProfile(data.user);
+    const user = mapAuthenticatedUser(data.user, profile);
+    this.setCurrentUser(user);
+    await dbService.pullFromRemote({ automatic: true });
+    return user;
+  },
+  async signIn(email, password) {
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    if (!data.user || !data.session) throw new Error("Supabase không tạo được phiên đăng nhập.");
+    const profile = await getAuthenticatedProfile(data.user);
+    const user = mapAuthenticatedUser(data.user, profile);
+    this.setCurrentUser(user);
+    await dbService.pullFromRemote({ automatic: true });
+    return user;
+  },
+  async signUp({ email, password, fullName, phone }) {
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { data, error } = await client.auth.signUp({
+      email,
+      password,
+      options: {
+        data: { full_name: fullName, phone },
+        emailRedirectTo: window.location.origin,
+      },
+    });
+    if (error) throw error;
+    if (!data.user) throw new Error("Supabase không tạo được tài khoản.");
+    if (!data.session) return { user: null, needsEmailConfirmation: true };
+
+    const profile = await getAuthenticatedProfile(data.user);
+    const user = mapAuthenticatedUser(data.user, profile);
+    this.setCurrentUser(user);
+    await dbService.pullFromRemote({ automatic: true });
+    return { user, needsEmailConfirmation: false };
+  },
+  async requestPasswordReset(email) {
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { error } = await client.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/?auth=recovery`,
+    });
+    if (error) throw error;
+  },
+  async updatePassword(password) {
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { data, error } = await client.auth.updateUser({ password });
+    if (error) throw error;
+    if (data.user) {
+      const profile = await getAuthenticatedProfile(data.user);
+      this.setCurrentUser(mapAuthenticatedUser(data.user, profile));
     }
   },
-  logout() {
-    localStorage.removeItem(STORAGE_KEY_AUTH);
+  async changePassword(currentPassword, newPassword) {
+    const user = this.getCurrentUser();
+    if (!user?.email) throw new Error("Phiên đăng nhập không hợp lệ.");
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { error: signInError } = await client.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword,
+    });
+    if (signInError) throw new Error("Mật khẩu hiện tại không chính xác.");
+    await this.updatePassword(newPassword);
+  },
+  async logout() {
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client.auth.signOut();
+      if (error) throw error;
+    }
+    authenticatedUser = null;
+    clearCachedAccountData();
   },
   isAdmin(user) {
-    return Boolean(user && (user.role === "admin" || user.role === "administrator"));
+    const role = user?.appMetadata?.role;
+    return role === "admin" || role === "administrator";
   },
   isEmployee(user) {
-    return Boolean(user && (user.role === "employee" || user.role === "staff"));
+    const role = user?.appMetadata?.role;
+    return role === "employee" || role === "staff";
   },
   isStaffOrAdmin(user) {
     return Boolean(this.isAdmin(user) || this.isEmployee(user));
@@ -55,9 +140,61 @@ export const authService = {
 
 function requireAdminRole(actionLabel = "thực hiện thao tác quản trị") {
   const cur = authService.getCurrentUser();
-  if (cur && !authService.isAdmin(cur)) {
+  if (!authService.isAdmin(cur)) {
     throw new Error(`Từ chối quyền: Chỉ Quản trị viên (Admin) mới được phép ${actionLabel}.`);
   }
+}
+
+function mapAuthenticatedUser(authUser, profile) {
+  const appMetadata = authUser.app_metadata || {};
+  const role = ["admin", "administrator", "employee", "staff"].includes(appMetadata.role)
+    ? appMetadata.role
+    : "customer";
+  return {
+    id: profile.id,
+    authUserId: authUser.id,
+    email: authUser.email || "",
+    username: profile?.username || authUser.email?.split("@")[0] || "",
+    fullName: profile?.full_name || authUser.user_metadata?.full_name || "",
+    name: profile?.full_name || authUser.user_metadata?.full_name || "",
+    phone: profile?.phone || authUser.user_metadata?.phone || "",
+    address: profile?.address || "",
+    avatar: profile?.avatar || "",
+    role,
+    status: profile?.status || "active",
+    point: Number(profile?.point || 0),
+    tier: profile?.tier || "Thành viên",
+    appMetadata,
+  };
+}
+
+async function getAuthenticatedProfile(authUser) {
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from("users")
+    .select(USER_PROFILE_COLUMNS)
+    .eq("auth_user_id", authUser.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (data) return data;
+
+  const profile = {
+    id: authUser.id,
+    auth_user_id: authUser.id,
+    email: authUser.email,
+    full_name: authUser.user_metadata?.full_name || authUser.email?.split("@")[0] || "",
+    username: authUser.user_metadata?.username || authUser.email?.split("@")[0] || "",
+    phone: authUser.user_metadata?.phone || null,
+    role: "customer",
+    status: "active",
+  };
+  const { data: created, error: createError } = await client
+    .from("users")
+    .upsert(profile, { onConflict: "id" })
+    .select(USER_PROFILE_COLUMNS)
+    .single();
+  if (createError) throw createError;
+  return created;
 }
 
 export function isWatchedOrderStatus(status) {
@@ -132,9 +269,25 @@ export function getSupabaseClient() {
 // 2. Local Database Repository (Đồng bộ thời gian thực cho ứng dụng)
 function initLocalDb() {
   const existing = localStorage.getItem(STORAGE_KEY_DB);
+  if (!legacyCredentialsCleaned) {
+    localStorage.removeItem(LEGACY_STORAGE_KEY_AUTH);
+    legacyCredentialsCleaned = true;
+  }
   if (existing) {
     try {
       const db = JSON.parse(existing);
+      let credentialsRemoved = false;
+      for (const user of Array.isArray(db.users) ? db.users : []) {
+        if (Object.prototype.hasOwnProperty.call(user, "password")) {
+          delete user.password;
+          credentialsRemoved = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(user, "token")) {
+          delete user.token;
+          credentialsRemoved = true;
+        }
+      }
+      if (credentialsRemoved) localStorage.setItem(STORAGE_KEY_DB, JSON.stringify(db));
       if (localStorage.getItem(STORAGE_KEY_REMOTE_SYNCED) === "true") {
         for (const table of SYNC_TABLES) {
           if (!Array.isArray(db[table])) db[table] = [];
@@ -189,11 +342,6 @@ function initLocalDb() {
             db.users.push(initU);
             changed = true;
           } else {
-            // Đảm bảo mật khẩu và vai trò chuẩn xác
-            if (!db.users[idx].password) {
-              db.users[idx].password = initU.password || "123";
-              changed = true;
-            }
             if (initU.role === "admin" && db.users[idx].role !== "admin") {
               db.users[idx].role = "admin";
               changed = true;
@@ -551,7 +699,6 @@ export async function initializeSupabaseSync() {
     const result = await dbService.pullFromRemote({ automatic: true });
     if (result.count === 0) {
       saveDb(initialDb, { sync: false });
-      await dbService.pushSeedToRemote({ automatic: true, db: initialDb });
     }
     localStorage.setItem(STORAGE_KEY_REMOTE_SYNCED, "true");
     syncStatus = { ...syncStatus, syncedAt: new Date().toISOString() };
@@ -579,6 +726,13 @@ function saveDb(db, { sync = true } = {}) {
   localStorage.setItem(STORAGE_KEY_DB, JSON.stringify(db));
   notifySubscribers();
   if (sync) scheduleAutoSync(getDbChanges(previous, db));
+}
+
+function clearCachedAccountData() {
+  const db = cloneDb(getDb());
+  db.users = [];
+  db.orders = [];
+  saveDb(db, { sync: false });
 }
 
 export const cfService = {
@@ -843,58 +997,47 @@ export const dbService = {
   },
   addUser(data) {
     requireAdminRole("tạo tài khoản người dùng/nhân viên");
-    const db = getDb();
-    const newUser = {
-      id: `usr-${Date.now()}`,
-      avatar: "🧑",
-      role: "member",
-      status: "Hoạt động",
-      deleted: false,
-      createdAt: new Date().toISOString(),
-      ...data,
-    };
-    db.users.unshift(newUser);
-    saveDb(db);
-    cfService.syncCatalog();
-    return newUser;
+    throw new Error("Tài khoản phải được tạo/invited trong Supabase Auth; không thể tạo mật khẩu từ ứng dụng.");
   },
-  updateUser(id, data) {
+  async updateUser(id, data) {
     const cur = authService.getCurrentUser();
-    const isSelfUpdate = cur && cur.id === id && !Object.prototype.hasOwnProperty.call(data || {}, "role");
-    if (!isSelfUpdate) {
-      requireAdminRole("cập nhật tài khoản hoặc phân quyền");
+    if (!cur || cur.id !== id) {
+      requireAdminRole("cập nhật thông tin người dùng");
+      throw new Error("Thông tin vai trò chỉ được quản lý trong Supabase Auth.");
     }
+    const columnMap = {
+      fullName: "full_name",
+      username: "username",
+      phone: "phone",
+      address: "address",
+      avatar: "avatar",
+    };
+    const profilePatch = {};
+    for (const [field, value] of Object.entries(data || {})) {
+      if (!columnMap[field]) throw new Error(`Không được phép cập nhật trường tài khoản "${field}".`);
+      profilePatch[columnMap[field]] = value;
+    }
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase Auth.");
+    const { data: updatedProfile, error } = await client
+      .from("users")
+      .update(profilePatch)
+      .eq("auth_user_id", cur.authUserId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!updatedProfile) throw new Error("Không tìm thấy hồ sơ của tài khoản để cập nhật.");
     const db = getDb();
     db.users = db.users.map((u) => (u.id === id ? { ...u, ...data } : u));
-    saveDb(db);
+    saveDb(db, { sync: false });
   },
   toggleLockUser(id) {
     requireAdminRole("khóa/mở khóa tài khoản");
-    const db = getDb();
-    db.users = db.users.map((u) => {
-      if (u.id === id) {
-        const nextStatus = u.status === "Tạm khóa" ? "Hoạt động" : "Tạm khóa";
-        return { ...u, status: nextStatus };
-      }
-      return u;
-    });
-    saveDb(db);
+    throw new Error("Khóa hoặc mở khóa tài khoản cần thực hiện trong Supabase Auth Dashboard.");
   },
   deleteUser(id) {
     requireAdminRole("xóa tài khoản người dùng");
-    const db = getDb();
-    const target = db.users.find((u) => u.id === id);
-    const hasOrders = (db.orders || []).some(
-      (o) =>
-        o.userId === id ||
-        (target?.email && o.email?.toLowerCase() === target.email.toLowerCase())
-    );
-    if (hasOrders) {
-      throw new Error("Không thể xóa khách hàng đã có đơn đặt vé.");
-    }
-    db.users = db.users.filter((u) => u.id !== id);
-    saveDb(db);
-    return true;
+    throw new Error("Xóa tài khoản cần thực hiện trong Supabase Auth Dashboard.");
   },
 
   // Comments & Moderation
@@ -1193,61 +1336,80 @@ export const dbService = {
   getOrders() {
     return getDb().orders || [];
   },
-  createOrder(data) {
-    const db = getDb();
-    // BUG_BK_03: Chặn hai người đặt trùng cùng một ghế
-    if (data.showtimeId && data.seats && data.seats.length > 0) {
-      const targetSt = db.showtimes.find((st) => st.id === data.showtimeId);
-      if (targetSt) {
-        const currentBooked = targetSt.seatsBooked || [];
-        const seatKeys = data.seats.map((s) => (typeof s === "string" ? s : s.seatKey));
-        const conflicts = seatKeys.filter((k) => currentBooked.includes(k));
-        if (conflicts.length > 0) {
-          throw new Error(`Ghế ${conflicts.join(", ")} đã có người đặt trước. Vui lòng chọn ghế khác!`);
-        }
-      }
+  async createOrder(data) {
+    const user = authService.getCurrentUser();
+    if (!user) {
+      throw new Error("Vui lòng đăng nhập để đặt vé.");
     }
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase.");
+    const seatKeys = (data.seats || []).map((seat) => typeof seat === "string" ? seat : seat.seatKey);
+    const { data: result, error } = await client.rpc("movix_create_order", {
+      p_showtime_id: data.showtimeId,
+      p_seat_keys: seatKeys,
+      p_combo_quantities: (data.comboFoods || []).map((item) => ({
+        id: item.id || item.comboId,
+        quantity: item.quantity,
+      })),
+      p_promotion_code: data.promotionCode || null,
+      p_payment_method: data.paymentMethod || "VietQR",
+    });
+    if (error) throw new Error(error.message);
+    const row = Array.isArray(result) ? result[0] : result;
+    if (!row?.id) throw new Error("Supabase không trả về thông tin đơn vé.");
 
-    const ticketNum = Math.floor(10000 + Math.random() * 90000);
-    const ticketCode = `MVX-${ticketNum}`;
+    const ticketCode = row.ticket_code;
     const newOrder = {
-      id: `ord-${Date.now()}`,
+      id: row.id,
       ticketCode,
-      ticketQrUrl: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${ticketCode}`,
-      orderStatus: "confirmed",
-      paymentStatus: "paid",
-      createdAt: new Date().toISOString(),
-      ...data,
+      ticketQrUrl: row.ticket_qr_url || "",
+      orderStatus: row.order_status,
+      paymentStatus: row.payment_status,
+      createdAt: row.created_at,
+      userId: row.user_id,
+      userName: row.user_name || "",
+      email: row.email || "",
+      phone: row.phone || "",
+      filmId: row.film_id || "",
+      filmTitle: row.film_title || "",
+      posterUrl: row.poster_url || "",
+      cinemaId: row.cinema_id || "",
+      cinemaName: row.cinema_name || "",
+      roomName: row.room_name || "",
+      city: row.city || "",
+      showtimeId: row.showtime_id || "",
+      showtimeDate: row.showtime_date || "",
+      showtimeTime: row.showtime_time || "",
+      seats: row.seats || [],
+      comboFoods: row.combo_foods || [],
+      seatSubtotal: Number(row.seat_subtotal || 0),
+      comboSubtotal: Number(row.combo_subtotal || 0),
+      promotionCode: row.promotion_code || null,
+      discountAmount: Number(row.discount_amount || 0),
+      totalAmount: Number(row.total_amount || 0),
+      paymentMethod: row.payment_method,
     };
-
-    // Cập nhật trạng thái ghế đã đặt trong suất chiếu
-    if (data.showtimeId && data.seats && data.seats.length > 0) {
-      const seatKeys = data.seats.map((s) => (typeof s === "string" ? s : s.seatKey));
-      db.showtimes = db.showtimes.map((st) => {
-        if (st.id === data.showtimeId) {
-          const updatedBooked = Array.from(new Set([...(st.seatsBooked || []), ...seatKeys]));
-          return { ...st, seatsBooked: updatedBooked };
-        }
-        return st;
-      });
-    }
-
-    // Tăng lượt dùng mã giảm giá nếu có
-    if (data.promotionCode) {
-      db.promotions = db.promotions.map((p) =>
-        p.code === data.promotionCode ? { ...p, usedCount: (p.usedCount || 0) + 1 } : p
+    const db = getDb();
+    const bookedKeys = (row.seats || []).map((seat) => seat.seatKey);
+    db.showtimes = db.showtimes.map((showtime) =>
+      showtime.id === row.showtime_id
+        ? { ...showtime, seatsBooked: [...new Set([...(showtime.seatsBooked || []), ...bookedKeys])] }
+        : showtime
+    );
+    if (row.promotion_code) {
+      db.promotions = db.promotions.map((promo) =>
+        promo.code === row.promotion_code ? { ...promo, usedCount: (promo.usedCount || 0) + 1 } : promo
       );
     }
-
     db.orders.unshift(newOrder);
-    saveDb(db);
-    const orderedFilm = (db.films || []).find((f) => f.id === data.filmId);
+    saveDb(db, { sync: false });
+    const orderedFilm = (db.films || []).find((film) => film.id === row.film_id);
     cfService.recordActivity({
-      web_user_id: data.userId,
-      email: data.email,
-      full_name: data.userName,
-      web_film_id: data.filmId,
-      film_title: data.filmTitle || orderedFilm?.title,
+      web_user_id: row.user_id,
+      email: row.email,
+      full_name: row.user_name,
+      web_film_id: row.film_id,
+      film_title: row.film_title || orderedFilm?.title,
       category_ids: orderedFilm?.categoryIds,
       genres: orderedFilm?.genre,
       description: orderedFilm?.description,
@@ -1256,19 +1418,34 @@ export const dbService = {
     });
     return newOrder;
   },
+  async cancelOrder(id) {
+    const client = getSupabaseClient();
+    if (!client) throw new Error("Chưa cấu hình Supabase.");
+    const { error } = await client.rpc("movix_cancel_order", { p_order_id: id });
+    if (error) throw new Error(error.message);
+    const db = getDb();
+    const order = db.orders.find((item) => item.id === id);
+    if (!order) return true;
+    const releasedSeats = new Set((order.seats || []).map((seat) => typeof seat === "string" ? seat : seat.seatKey));
+    db.showtimes = db.showtimes.map((showtime) =>
+      showtime.id === order.showtimeId
+        ? { ...showtime, seatsBooked: (showtime.seatsBooked || []).filter((key) => !releasedSeats.has(key)) }
+        : showtime
+    );
+    db.orders = db.orders.map((item) =>
+      item.id === id ? { ...item, orderStatus: "cancelled", updatedAt: new Date().toISOString() } : item
+    );
+    saveDb(db, { sync: false });
+    return true;
+  },
   updateOrderStatus(id, newStatus, actorName) {
     const curUser = authService.getCurrentUser();
+    if (!authService.isStaffOrAdmin(curUser)) {
+      throw new Error("Chỉ nhân viên hoặc quản trị viên đã xác thực mới được cập nhật trạng thái đơn vé.");
+    }
     const db = getDb();
     const prevOrder = db.orders.find((o) => o.id === id);
     if (!prevOrder) return null;
-
-    if (
-      (newStatus === "confirmed" || (prevOrder.orderStatus === "pending" && newStatus === "used")) &&
-      curUser &&
-      !authService.isStaffOrAdmin(curUser)
-    ) {
-      throw new Error("Chỉ Nhân viên hoặc Quản trị viên mới có quyền duyệt vé hợp lệ!");
-    }
 
     const currentActor = actorName || curUser?.fullName || curUser?.name || "Nhân viên Movix";
     const nowIso = new Date().toISOString();
@@ -1394,7 +1571,10 @@ export const dbService = {
   },
 
   async pushSeedToRemote({ automatic = false, changes = null, db: dbSnapshot = null } = {}) {
-    if (!automatic) requireAdminRole("đồng bộ dữ liệu lên Supabase");
+    if (!automatic) {
+      requireAdminRole("đồng bộ dữ liệu lên Supabase");
+      throw new Error("Đã tắt đồng bộ hàng loạt. Dữ liệu tài khoản và đơn vé chỉ được ghi qua Auth/RPC an toàn.");
+    }
     const client = getSupabaseClient();
     if (!client) {
       throw new Error("Chưa cấu hình Supabase Project URL và Anon/Publishable Key.");
@@ -1435,25 +1615,6 @@ export const dbService = {
     breakdown.categories = await upsertTable(
       "categories",
       (db.categories || []).map((c) => ({ id: c.id, title: c.title }))
-    );
-
-    breakdown.users = await upsertTable(
-      "users",
-      (db.users || []).map((u) => ({
-        id: u.id,
-        username: u.username || null,
-        full_name: u.fullName || u.name || "",
-        email: u.email,
-        password: u.password || "123",
-        phone: u.phone || null,
-        address: u.address || null,
-        avatar: u.avatar || null,
-        role: u.role || "customer",
-        status: u.status || "active",
-        point: Number(u.point || 0),
-        tier: u.tier || "Thành viên",
-        deleted: Boolean(u.deleted),
-      }))
     );
 
     breakdown.cinemas = await upsertTable(
@@ -1561,6 +1722,7 @@ export const dbService = {
           end_time: s.endTime || null,
           base_price: Number(s.basePrice || 85000),
           total_seats: Number(s.totalSeats || 96),
+          seat_types: s.seatTypes || { vip_extra: 15000, couple_price: 150000 },
           seats_booked: Array.isArray(s.seatsBooked) ? s.seatsBooked : [],
           status: s.status || "Đang hoạt động",
         }))
@@ -1630,6 +1792,7 @@ export const dbService = {
     );
 
     for (const table of DELETE_TABLE_ORDER) {
+      if (table === "users") continue;
       const ids = [...(changes?.[table]?.deleteIds || [])];
       for (let i = 0; i < ids.length; i += 100) {
         const { error } = await client.from(table).delete().in("id", ids.slice(i, i + 100));
@@ -1651,10 +1814,14 @@ export const dbService = {
 
     const localBeforePull = cloneDb(getDb());
     const fetchTable = async (table) => {
-      const { data, error } = await client.from(table).select("*");
+      const { data, error } = await client
+        .from(table)
+        .select(table === "users" ? USER_PROFILE_COLUMNS : "*");
       if (error) throw new Error(`Lỗi đọc bảng "${table}": ${error.message}`);
       return Array.isArray(data) ? data : [];
     };
+    const fetchProtectedTable = (table) =>
+      authService.getCurrentUser() ? fetchTable(table) : Promise.resolve([]);
 
     const [
       citiesRaw,
@@ -1671,7 +1838,7 @@ export const dbService = {
     ] = await Promise.all([
       fetchTable("cities"),
       fetchTable("categories"),
-      fetchTable("users"),
+      fetchProtectedTable("users"),
       fetchTable("cinemas"),
       fetchTable("rooms"),
       fetchTable("films"),
@@ -1679,7 +1846,7 @@ export const dbService = {
       fetchTable("promotions"),
       fetchTable("showtimes"),
       fetchTable("comments"),
-      fetchTable("orders"),
+      fetchProtectedTable("orders"),
     ]);
 
     const db = getDb();
@@ -1697,10 +1864,10 @@ export const dbService = {
     if (usersRaw.length > 0 || automatic) {
       db.users = usersRaw.map((u) => ({
         id: u.id,
+        authUserId: u.auth_user_id || null,
         username: u.username || "",
         fullName: u.full_name || u.username || "",
         email: u.email,
-        password: u.password || "123",
         phone: u.phone || "",
         address: u.address || "",
         avatar: u.avatar || "",
@@ -1807,6 +1974,7 @@ export const dbService = {
             : s.start_time || "19:00",
         basePrice: Number(s.base_price || 85000),
         totalSeats: Number(s.total_seats || 96),
+        seatTypes: s.seat_types || {},
         seatsBooked: Array.isArray(s.seats_booked) ? s.seats_booked : Array.isArray(s.seats) ? s.seats : [],
         status: s.status || "Đang hoạt động",
       }));

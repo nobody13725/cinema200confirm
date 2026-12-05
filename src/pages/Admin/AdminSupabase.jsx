@@ -41,7 +41,7 @@ export default function AdminSupabase() {
     saveSupabaseConfig(config.url, config.anonKey);
     setTestResult({
       ok: true,
-      message: "Đã lưu cấu hình Supabase vào trình duyệt. Bấm Kiểm tra kết nối hoặc Đẩy 11 bảng ngay.",
+      message: "Đã lưu URL và khóa công khai Supabase vào trình duyệt.",
     });
   };
 
@@ -54,7 +54,7 @@ export default function AdminSupabase() {
       if (res.ok) {
         setTestResult({
           ok: true,
-          message: "Kết nối thành công tới Supabase Cloud! Đã sẵn sàng đồng bộ toàn bộ 11 bảng.",
+          message: "Đã kết nối được tới Supabase Cloud.",
         });
       } else {
         setTestResult({ ok: false, message: `Kết nối thất bại: ${res.error}` });
@@ -63,27 +63,6 @@ export default function AdminSupabase() {
       setTestResult({ ok: false, message: `Lỗi: ${e.message}` });
     } finally {
       setIsTesting(false);
-    }
-  };
-
-  const handlePushAll = async () => {
-    saveSupabaseConfig(config.url, config.anonKey);
-    setIsSyncing(true);
-    setSyncResult({ ok: true, message: "Đang đẩy toàn bộ 11 bảng dữ liệu Movix lên Supabase..." });
-    try {
-      const res = await dbService.pushSeedToRemote();
-      setSyncResult({
-        ok: true,
-        message: `Đẩy thành công ${res.count} bản ghi lên 11 bảng Supabase!`,
-        breakdown: res.breakdown,
-      });
-    } catch (e) {
-      setSyncResult({
-        ok: false,
-        message: `${e.message}. Hãy sao chép và chạy file /supabase_schema.sql mới trong Supabase SQL Editor rồi thử lại.`,
-      });
-    } finally {
-      setIsSyncing(false);
     }
   };
 
@@ -139,7 +118,7 @@ export default function AdminSupabase() {
         <div>
           <h2>Quản Lý Cơ Sở Dữ Liệu & Supabase</h2>
           <p className="admin-subtitle">
-            Cấu hình Supabase (hỗ trợ cả khóa Publishable mới <code>sb_publishable_...</code> và Anon Key), chạy SQL nâng cấp 11 bảng và đồng bộ hai chiều.
+            Cấu hình Supabase bằng khóa công khai; tài khoản dùng Supabase Auth, quyền dữ liệu được kiểm soát bằng RLS.
           </p>
           <p className="admin-subtitle" role="status" aria-live="polite">
             Đồng bộ:{" "}
@@ -226,14 +205,6 @@ export default function AdminSupabase() {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={handlePushAll}
-                disabled={isSyncing}
-              >
-                🚀 Đẩy toàn bộ 11 bảng lên Supabase
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
                 onClick={handlePullAll}
                 disabled={isSyncing}
               >
@@ -296,7 +267,7 @@ export default function AdminSupabase() {
           <div style={{ marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--ink-100)" }}>
             <h4 style={{ fontSize: 14, marginBottom: 8 }}>💡 Lưu ý bảo mật & đồng bộ:</h4>
             <p style={{ fontSize: 13, color: "var(--ink-500)", lineHeight: 1.6 }}>
-              Bước 1: Chạy <code>supabase_schema.sql</code> trong Supabase SQL Editor để tạo/nâng cấp đủ cột cho 11 bảng. Bước 2: Chạy <code>supabase_seed.sql</code> hoặc nhập Project URL + Publishable Key bên trên và bấm <strong>Đẩy toàn bộ 11 bảng lên Supabase</strong>.
+              Sao lưu trước khi chạy <code>supabase_schema.sql</code>: script xóa mật khẩu cũ dạng plaintext, thay policy RLS rộng bằng policy theo tài khoản và thêm RPC đặt/hủy vé. Không chạy <code>supabase_seed.sql</code> trên Production; đây chỉ là dữ liệu demo. Không dùng chức năng đồng bộ hàng loạt.
             </p>
           </div>
         </div>
@@ -323,20 +294,20 @@ export default function AdminSupabase() {
           </div>
 
           <p style={{ fontSize: 13, color: "var(--ink-500)", marginBottom: 12 }}>
-            Bấm nút copy phía trên để lấy toàn bộ mã SQL chuẩn 11 bảng (18 phim, 10 rạp, 15 phòng, suất chiếu động, 14 đánh giá, 16 đơn vé) và dán trực tiếp vào <strong>Supabase SQL Editor</strong>:
+            Script schema dùng để chuyển bảng hiện tại sang Auth/RLS an toàn. Chỉ dán vào SQL Editor sau khi sao lưu và kiểm tra trên project thử nghiệm:
           </p>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
             <div style={{ padding: 12, background: "var(--ink-50)", borderRadius: 8, border: "1px solid var(--ink-100)" }}>
               <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--brand-600)" }}>📁 /supabase_schema.sql</div>
               <div style={{ fontSize: 12.5, color: "var(--ink-500)", marginTop: 2 }}>
-                Tạo mới hoặc nâng cấp (ALTER TABLE) 11 bảng đầy đủ cột & khóa ngoại, bật quyền truy cập REST API.
+                Tạo/nâng cấp các bảng, cấu hình Supabase Auth, thay RLS và xóa cột mật khẩu cũ.
               </div>
             </div>
             <div style={{ padding: 12, background: "var(--ink-50)", borderRadius: 8, border: "1px solid var(--ink-100)" }}>
               <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--green-500)" }}>📁 /supabase_seed.sql</div>
               <div style={{ fontSize: 12.5, color: "var(--ink-500)", marginTop: 2 }}>
-                Nạp toàn bộ 11 bảng (UPSERT không trùng lỗi) khớp hoàn toàn với dữ liệu Movix trên web.
+                Dữ liệu demo để thử nghiệm cục bộ; không chạy trên Production.
               </div>
             </div>
           </div>

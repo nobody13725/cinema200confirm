@@ -1,51 +1,35 @@
 import React, { useState } from "react";
-import { dbService } from "../lib/supabaseClient.js";
+import { authService } from "../lib/supabaseClient.js";
 
 export default function Login({ go, goBack, onLogin, params }) {
-  const [form, setForm] = useState({ identity: "", password: "" });
+  const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
-    const rawId = form.identity.trim();
-    if (!rawId && !form.password.trim()) return setError("Vui lòng nhập email và mật khẩu");
-    if (!rawId) return setError("Vui lòng nhập email hoặc tên đăng nhập");
-    if (!form.password.trim()) return setError("Vui lòng nhập mật khẩu");
-    if (rawId.length > 254) return setError("Email không được vượt quá 254 ký tự");
-    if (rawId.includes("@") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawId)) {
+    const email = form.email.trim().toLowerCase();
+    if (!email || !form.password) return setError("Vui lòng nhập email và mật khẩu");
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return setError("Email không hợp lệ");
     }
 
-    const users = dbService.getUsers();
-    const cleanId = form.identity.trim().toLowerCase();
-
-    // Tìm tài khoản theo email, username hoặc số điện thoại
-    const user = users.find(
-      (u) =>
-        u.email?.toLowerCase() === cleanId ||
-        u.username?.toLowerCase() === cleanId ||
-        u.phone === form.identity.trim()
-    );
-
-    // Dùng chung 1 thông báo cho sai email / sai mật khẩu / email chưa đăng ký
-    if (!user || user.password !== form.password) {
-      return setError("Email hoặc mật khẩu không chính xác");
-    }
-
-    if (user.status === "Tạm khóa" || user.status === "Khóa" || user.status === "locked") {
-      return setError("Tài khoản đã bị khóa");
-    }
-
+    setIsSubmitting(true);
     setError("");
-    onLogin(user);
-
-    // Điều hướng theo đúng phân quyền
-    if (user.role === "admin" || user.role === "administrator" || user.role === "employee" || user.role === "staff") {
-      go(params?.redirect === "admin" ? "admin" : "admin");
-    } else {
-      // Người dùng thường không được chuyển vào admin dù redirect có là admin
-      const target = params?.redirect === "admin" ? "profile" : params?.redirect || "home";
-      go(target, params?.redirectParams || {});
+    try {
+      const user = await authService.signIn(email, form.password);
+      onLogin(user);
+      if (authService.isStaffOrAdmin(user)) {
+        go("admin");
+      } else {
+        const target = params?.redirect === "admin" ? "profile" : params?.redirect || "home";
+        go(target, params?.redirectParams || {});
+      }
+    } catch (signInError) {
+      console.error("Supabase sign-in failed.", signInError);
+      setError("Email hoặc mật khẩu không chính xác");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -71,17 +55,20 @@ export default function Login({ go, goBack, onLogin, params }) {
 
         <form onSubmit={submit}>
           <div className="form-group">
-            <label>Email, Tên đăng nhập hoặc SĐT</label>
+            <label>Email</label>
             <input
-              placeholder="Nhập email, tên đăng nhập hoặc SĐT..."
-              value={form.identity}
-              onChange={(e) => setForm({ ...form, identity: e.target.value })}
+              type="email"
+              autoComplete="email"
+              placeholder="you@email.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </div>
           <div className="form-group">
             <label>Mật khẩu</label>
             <input
               type="password"
+              autoComplete="current-password"
               placeholder="Nhập mật khẩu..."
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -97,8 +84,8 @@ export default function Login({ go, goBack, onLogin, params }) {
               Quên mật khẩu?
             </button>
           </div>
-          <button className="btn btn-primary btn-block" type="submit">
-            Đăng nhập
+          <button className="btn btn-primary btn-block" type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Đang đăng nhập..." : "Đăng nhập"}
           </button>
         </form>
 

@@ -20,7 +20,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
     phone: "",
     role: "customer",
     position: "Khách hàng thân thiết",
-    password: "",
     status: "Hoạt động",
     address: "",
   });
@@ -45,7 +44,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
       phone: "",
       role: activeTab === "employees" ? "employee" : "customer",
       position: activeTab === "employees" ? "Nhân viên bán vé & soát vé" : "Khách hàng thân thiết",
-      password: "",
       status: "Hoạt động",
       address: "",
     });
@@ -62,7 +60,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
       phone: u.phone || "",
       role: u.role || "customer",
       position: u.position || (u.role === "admin" ? "Quản trị viên" : u.role === "employee" ? "Nhân viên rạp" : "Khách hàng"),
-      password: "",
       status: u.status || "Hoạt động",
       address: u.address || "",
     });
@@ -130,14 +127,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
       }
     }
 
-    // TC_EMP_03, TC_EMP_12: Mật khẩu khi tạo mới nhân viên
-    if (!editingUser && isEmp) {
-      if (!formData.password || formData.password.length < 8) {
-        setFormError("Mật khẩu cho nhân viên phải có ít nhất 8 ký tự!");
-        return;
-      }
-    }
-
     if (editingUser) {
       dbService.updateUser(editingUser.id, {
         fullName: formData.fullName.trim(),
@@ -156,7 +145,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
         username: formData.username.trim() || formData.email.split("@")[0],
         email: formData.email.trim(),
         phone: formData.phone.trim(),
-        password: formData.password || "Password123@",
         role: formData.role,
         position: formData.position,
         status: formData.status,
@@ -209,8 +197,11 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
             Quản lý danh sách khách hàng (UC16 / TC_CUS) và nhân viên hệ thống (TC_EMP)
           </p>
         </div>
-        <button className="btn btn-primary btn-sm" onClick={handleOpenAdd}>
-          + {activeTab === "employees" ? "Thêm nhân viên mới" : "Thêm khách hàng mới"}
+        <button
+          className="btn btn-primary btn-sm"
+          onClick={() => window.alert("Tạo/invite tài khoản và gán role trong Supabase Dashboard > Authentication. Role phải được đặt trong app_metadata, không chỉnh trong bảng users.")}
+        >
+          + Tạo tài khoản qua Supabase Auth
         </button>
       </div>
 
@@ -320,7 +311,7 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
               <th>Vai trò / Chức vụ</th>
               <th>Lịch sử vé</th>
               <th>Trạng thái</th>
-              <th style={{ textAlign: "right", width: 140 }}>Hành động</th>
+              <th style={{ width: 220 }}>Quản lý xác thực</th>
             </tr>
           </thead>
           <tbody>
@@ -399,39 +390,8 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
                       {u.status || "Hoạt động"}
                     </span>
                   </td>
-                  <td style={{ textAlign: "right" }}>
-                    <div style={{ display: "inline-flex", gap: 6 }}>
-                      <button
-                        className="icon-action-btn edit"
-                        title="Sửa thông tin"
-                        onClick={() => handleOpenEdit(u)}
-                      >
-                        ✏️
-                      </button>
-                      
-                      {/* Khóa / Mở khóa tài khoản */}
-                      <button
-                        className="icon-action-btn"
-                        title={u.status === "Tạm khóa" ? "Mở khóa tài khoản" : "Tạm khóa tài khoản"}
-                        onClick={() => handleToggleLock(u)}
-                        style={{
-                          background: u.status === "Tạm khóa" ? "var(--green-100)" : "var(--amber-100)",
-                        }}
-                      >
-                        {u.status === "Tạm khóa" ? "🔓" : "🔒"}
-                      </button>
-
-                      {/* Xóa tài khoản (không xóa super admin) */}
-                      {u.role !== "admin" && (
-                        <button
-                          className="icon-action-btn delete"
-                          title="Xóa tài khoản"
-                          onClick={() => handleDelete(u)}
-                        >
-                          🗑️
-                        </button>
-                      )}
-                    </div>
+                  <td style={{ fontSize: 12, color: "var(--ink-500)" }}>
+                    Role / khóa tài khoản được quản lý trong Supabase Auth
                   </td>
                 </tr>
               );
@@ -545,22 +505,6 @@ export default function AdminUsers({ initialRoleFilter = "all" }) {
                   placeholder="name@example.com"
                 />
               </div>
-
-              {!editingUser && (
-                <div>
-                  <label className="form-label">
-                    Mật khẩu khởi tạo {formData.role !== "customer" && "(Tối thiểu 8 ký tự) *"}
-                  </label>
-                  <input
-                    type="password"
-                    className="input-control"
-                    style={{ width: "100%" }}
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    placeholder="Mật khẩu tối thiểu 8 ký tự..."
-                  />
-                </div>
-              )}
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>

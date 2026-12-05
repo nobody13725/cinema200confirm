@@ -745,7 +745,6 @@ export const INITIAL_USERS = [
     email: "admin@movix.vn",
     phone: "0988888888",
     role: "admin",
-    password: "123",
     status: "active",
     point: 9999,
     tier: "Quản trị viên"
@@ -757,7 +756,6 @@ export const INITIAL_USERS = [
     email: "thangnguyen13725@gmail.com",
     phone: "0987654321",
     role: "customer",
-    password: "123",
     status: "active",
     point: 450,
     tier: "Thành viên"
@@ -769,7 +767,6 @@ export const INITIAL_USERS = [
     email: "thaole@gmail.com",
     phone: "0901112233",
     role: "customer",
-    password: "123",
     status: "active",
     point: 220,
     tier: "Thành viên"
@@ -781,7 +778,6 @@ export const INITIAL_USERS = [
     email: "minhanh@gmail.com",
     phone: "0933445566",
     role: "customer",
-    password: "123",
     status: "active",
     point: 80,
     tier: "Thành viên"
@@ -793,7 +789,6 @@ export const INITIAL_USERS = [
     email: "nhanvien@movix.vn",
     phone: "0911223344",
     role: "employee",
-    password: "123",
     status: "active",
     point: 100,
     tier: "Nhân viên"
@@ -805,7 +800,6 @@ export const INITIAL_USERS = [
     email: "khoa@movix.vn",
     phone: "0999888777",
     role: "customer",
-    password: "123",
     status: "Tạm khóa",
     point: 0,
     tier: "Thành viên"
@@ -817,7 +811,6 @@ export const INITIAL_USERS = [
     email: "nampham@gmail.com",
     phone: "0912345678",
     role: "customer",
-    password: "123",
     status: "active",
     point: 360,
     tier: "Thành viên"
@@ -829,7 +822,6 @@ export const INITIAL_USERS = [
     email: "linhdo@gmail.com",
     phone: "0977889900",
     role: "customer",
-    password: "123",
     status: "active",
     point: 510,
     tier: "Thành viên"
@@ -841,7 +833,6 @@ export const INITIAL_USERS = [
     email: "haivu@gmail.com",
     phone: "0966554433",
     role: "customer",
-    password: "123",
     status: "active",
     point: 150,
     tier: "Thành viên"
@@ -853,7 +844,6 @@ export const INITIAL_USERS = [
     email: "thuha@movix.vn",
     phone: "0922334455",
     role: "employee",
-    password: "123",
     status: "active",
     point: 120,
     tier: "Nhân viên"

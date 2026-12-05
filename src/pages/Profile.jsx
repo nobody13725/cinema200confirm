@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from "react";
-import { dbService, subscribeDb } from "../lib/supabaseClient.js";
+import { authService, dbService, subscribeDb } from "../lib/supabaseClient.js";
 
 function formatVnd(n) {
   return (n || 0).toLocaleString("vi-VN") + "đ";
 }
 
 const STATUS_LABEL = {
-  confirmed: "Đã duyệt · Đã xem",
-  paid: "Đã duyệt · Đã xem",
-  used: "Đã soát vé · Đã xem",
-  pending: "Chờ nhân viên duyệt",
+  confirmed: "Đã xác nhận",
+  paid: "Đã xác nhận",
+  used: "Đã soát vé",
+  pending: "Chờ thanh toán / xác nhận",
   cancelled: "Đã hủy",
 };
 
@@ -101,7 +101,7 @@ export default function Profile({ go, user, onLogout, params }) {
   }
 
   // TC_PRF_02, TC_PRF_03, TC_PRF_04: Cập nhật thông tin cá nhân
-  function saveInfo(e) {
+  async function saveInfo(e) {
     e.preventDefault();
     setInfoError("");
     setInfoSuccess("");
@@ -118,23 +118,27 @@ export default function Profile({ go, user, onLogout, params }) {
       return setInfoError("Số điện thoại không hợp lệ (gồm 10 chữ số bắt đầu bằng 0)");
     }
 
-    if (user.id) {
-      dbService.updateUser(user.id, {
-        fullName: cleanName,
-        phone: cleanPhone,
-        avatar: info.avatar,
-      });
-      user.fullName = cleanName;
-      user.phone = cleanPhone;
-      user.avatar = info.avatar;
+    try {
+      if (user.id) {
+        await dbService.updateUser(user.id, {
+          fullName: cleanName,
+          phone: cleanPhone,
+          avatar: info.avatar,
+        });
+        user.fullName = cleanName;
+        user.phone = cleanPhone;
+        user.avatar = info.avatar;
+      }
+      setInfoSuccess("Lưu thành công, thông tin họ tên đã được cập nhật!");
+      setTimeout(() => setInfoSuccess(""), 3000);
+    } catch (error) {
+      console.error("Supabase profile update failed.", error);
+      setInfoError(error?.message || "Không thể lưu thông tin tài khoản.");
     }
-
-    setInfoSuccess("Lưu thành công, thông tin họ tên đã được cập nhật!");
-    setTimeout(() => setInfoSuccess(""), 3000);
   }
 
   // TC_PRF_06, TC_PRF_08: Đổi mật khẩu
-  function handleChangePassword(e) {
+  async function handleChangePassword(e) {
     e.preventDefault();
     setPwdError("");
     setPwdSuccess("");
@@ -143,35 +147,30 @@ export default function Profile({ go, user, onLogout, params }) {
       return setPwdError("Vui lòng nhập mật khẩu cũ");
     }
 
-    // TC_PRF_08: Mật khẩu cũ sai
-    if (pwdData.oldPassword !== user.password) {
-      return setPwdError("Mật khẩu cũ không đúng");
-    }
-
     if (!pwdData.newPassword) {
       return setPwdError("Vui lòng nhập mật khẩu mới");
     }
 
-    if (pwdData.newPassword.length < 6) {
-      return setPwdError("Mật khẩu mới phải có tối thiểu 6 ký tự");
+    if (pwdData.newPassword.length < 8) {
+      return setPwdError("Mật khẩu mới phải có tối thiểu 8 ký tự");
     }
 
     if (pwdData.newPassword !== pwdData.confirmPassword) {
       return setPwdError("Mật khẩu xác nhận không khớp");
     }
 
-    // Lưu mật khẩu mới
-    if (user.id) {
-      dbService.updateUser(user.id, { password: pwdData.newPassword });
-      user.password = pwdData.newPassword;
+    try {
+      await authService.changePassword(pwdData.oldPassword, pwdData.newPassword);
+      setPwdSuccess("Đổi mật khẩu thành công.");
+      setPwdData({ oldPassword: "", newPassword: "", confirmPassword: "" });
+    } catch (error) {
+      console.error("Supabase password change failed.", error);
+      setPwdError(error?.message || "Không thể đổi mật khẩu. Vui lòng thử lại.");
     }
-
-    setPwdSuccess("Đổi mật khẩu thành công! Bạn có thể sử dụng mật khẩu mới này cho lần đăng nhập sau.");
-    setPwdData({ oldPassword: "", newPassword: "", confirmPassword: "" });
   }
 
   // TC_PRF_10, TC_PRF_11: Hủy vé trước giờ chiếu và hoàn trả ghế
-  function handleCancelTicket(order) {
+  async function handleCancelTicket(order) {
     const todayStr = new Date().toISOString().slice(0, 10);
     const nowHM = `${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}`;
 
@@ -190,8 +189,13 @@ export default function Profile({ go, user, onLogout, params }) {
         `Bạn có chắc chắn muốn hủy vé "${order.ticketCode}" (${order.filmTitle})? Toàn bộ ghế sẽ được hoàn trả về trạng thái trống.`
       )
     ) {
-      dbService.updateOrderStatus(order.id, "cancelled");
-      alert("Đã hủy vé thành công! Ghế đã được hoàn trả về trạng thái trống.");
+      try {
+        await dbService.cancelOrder(order.id);
+        alert("Đã hủy vé thành công! Ghế đã được hoàn trả về trạng thái trống.");
+      } catch (error) {
+        console.error("Supabase order cancellation failed.", error);
+        alert(error?.message || "Không thể hủy vé. Vui lòng tải lại và thử lại.");
+      }
     }
   }
 
@@ -355,14 +359,16 @@ export default function Profile({ go, user, onLogout, params }) {
                         </span>
 
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                          {!isCancelled && b.ticketQrUrl && (
+                          {(b.orderStatus === "confirmed" || b.orderStatus === "used") && b.ticketQrUrl && (
                             <button
                               className="btn btn-ghost btn-sm"
                               style={{ fontSize: 12, padding: "4px 8px" }}
                               onClick={() =>
                                 go("bookingSuccess", {
+                                  orderId: b.id,
                                   ticketCode: b.ticketCode,
                                   ticketQrUrl: b.ticketQrUrl,
+                                  orderStatus: b.orderStatus,
                                   movieTitle: b.filmTitle,
                                   cinema: b.cinemaName,
                                   room: b.roomName,
@@ -388,7 +394,7 @@ export default function Profile({ go, user, onLogout, params }) {
                           )}
 
                           {/* TC_PRF_10 & TC_PRF_11: Hủy vé trước giờ chiếu */}
-                          {!isCancelled && (
+                          {b.orderStatus === "pending" && (
                             past ? (
                               <span style={{ fontSize: 11, color: "var(--ink-400)", fontStyle: "italic" }}>
                                 Đã qua giờ chiếu (Không thể hủy)
@@ -628,7 +634,7 @@ export default function Profile({ go, user, onLogout, params }) {
                       setPwdData({ ...pwdData, newPassword: e.target.value });
                       setPwdError("");
                     }}
-                    placeholder="Tối thiểu 6 ký tự..."
+                    placeholder="Tối thiểu 8 ký tự..."
                   />
                 </div>
 

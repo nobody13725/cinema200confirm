@@ -44,8 +44,8 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
   const defaultLocalDate = `${_today.getFullYear()}-${String(_today.getMonth() + 1).padStart(2, "0")}-${String(_today.getDate()).padStart(2, "0")}`;
   const date = params?.date || showtime?.date || defaultLocalDate;
   const basePrice = showtime?.basePrice || 80000;
-  const vipPrice = basePrice + 15000; // 95.000đ
-  const couplePrice = 150000; // BUG_BK_02: 150.000đ cho 1 cặp ghế đôi
+  const vipPrice = basePrice + Number(showtime?.seatTypes?.vip_extra ?? 15000);
+  const couplePrice = Number(showtime?.seatTypes?.couple_price ?? 150000);
 
   // Booking states
   const [step, setStep] = useState("seats"); // seats -> combo -> payment
@@ -56,7 +56,6 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
   const [promoError, setPromoError] = useState("");
   const [availablePromos, setAvailablePromos] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState("card");
-  const [paymentSimMode, setPaymentSimMode] = useState("success"); // 'success' | 'failure' (TC_BK_16, TC_BK_17)
   const [bookingError, setBookingError] = useState("");
   const submittingRef = useRef(false);
   const autoAppliedBookingRef = useRef("");
@@ -358,7 +357,7 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
     });
   }
 
-  function goNext() {
+  async function goNext() {
     if (step === "seats") {
       // TC_BK_11: chưa chọn ghế
       if (selectedSeats.length === 0) return setBookingError("Vui lòng chọn ít nhất 1 ghế để tiếp tục");
@@ -387,11 +386,6 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
         setSelectedSeats((prev) => prev.filter((id) => !conflict.includes(id)));
         setStep("seats");
         return setBookingError(`Ghế ${conflict.join(", ")} đã có khách hàng khác đặt trước. Vui lòng chọn ghế khác!`);
-      }
-
-      // TC_BK_17: Mô phỏng thanh toán thất bại
-      if (paymentSimMode === "failure") {
-        return setBookingError("Thanh toán mô phỏng thất bại (Thẻ bị từ chối hoặc giao dịch bị hủy). Ghế vẫn đang được giữ để bạn thanh toán lại.");
       }
 
       // TC_BK_10: mã khuyến mãi hợp lệ
@@ -429,7 +423,7 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
       submittingRef.current = true;
       let newOrder;
       try {
-        newOrder = dbService.createOrder({
+        newOrder = await dbService.createOrder({
           userId: user?.id || `guest-${Date.now()}`,
           userName: user?.fullName || user?.name || "Khách hàng",
           email: user?.email || "",
@@ -471,6 +465,7 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
         orderId: newOrder.id,
         ticketCode: newOrder.ticketCode,
         ticketQrUrl: newOrder.ticketQrUrl,
+        orderStatus: newOrder.orderStatus,
         movieId: movie.id,
         movieTitle: movie.title,
         cinema: cinema.name,
@@ -478,7 +473,7 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
         time,
         date,
         seats: selectedSeats,
-        total: grandTotal,
+        total: newOrder.totalAmount,
       });
     }
   }
@@ -743,34 +738,10 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
           {/* Bước 3: Thanh toán (UC08, Hình 13) */}
           {step === "payment" && (
             <>
-              <h3 style={{ marginBottom: 18 }}>Phương thức thanh toán an toàn</h3>
+              <h3 style={{ marginBottom: 18 }}>Phương thức thanh toán</h3>
               <PaymentOptions method={paymentMethod} setMethod={setPaymentMethod} />
-
-              {/* TC_BK_16, TC_BK_17: Giả lập kết quả thanh toán kiểm thử */}
-              <div style={{ marginTop: 20, padding: 14, background: "#f8fafc", borderRadius: 8, border: "1px solid var(--ink-200)" }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-800)", marginBottom: 8 }}>
-                  🧪 Chế độ mô phỏng thanh toán (Testcase TC_BK_16 / TC_BK_17):
-                </div>
-                <div style={{ display: "flex", gap: 16 }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
-                    <input
-                      type="radio"
-                      name="paymentSimMode"
-                      checked={paymentSimMode === "success"}
-                      onChange={() => setPaymentSimMode("success")}
-                    />
-                    <span>Thanh toán thành công (Mặc định)</span>
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer", color: "#b91c1c" }}>
-                    <input
-                      type="radio"
-                      name="paymentSimMode"
-                      checked={paymentSimMode === "failure"}
-                      onChange={() => setPaymentSimMode("failure")}
-                    />
-                    <span>Mô phỏng thanh toán thất bại</span>
-                  </label>
-                </div>
+              <div role="status" style={{ marginTop: 16, padding: 12, borderRadius: 8, background: "#fffbeb", color: "#92400e", fontSize: 13 }}>
+                Cổng thanh toán chưa được tích hợp. Gửi yêu cầu chỉ giữ ghế và tạo đơn chờ; chưa thu tiền và mã đặt chỗ chưa dùng để vào rạp.
               </div>
 
               {/* Mã giảm giá khuyến mãi (UC18) */}
@@ -1048,7 +1019,7 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
                 ? "Tiếp tục chọn bắp nước →"
                 : step === "combo"
                 ? "Tiếp tục thanh toán →"
-                : "Xác nhận thanh toán ngay"}
+                : "Gửi yêu cầu đặt vé"}
             </button>
             <button type="button" className="btn btn-secondary btn-block" onClick={goBack}>
               ← {step === "seats" ? "Quay lại trang trước" : step === "combo" ? "Quay lại chọn ghế" : "Quay lại chọn bắp nước"}

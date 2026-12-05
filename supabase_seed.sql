@@ -1,6 +1,6 @@
 -- =========================================================
--- MOVIX CINEMAX - SUPABASE SEED DATA (11 BẢNG CHUẨN ĐẦY ĐỦ)
--- Đồng bộ hoàn toàn với src/data/initialDbData.js
+-- DEMO-ONLY sample data. Do not execute this seed file on Production.
+-- It inserts placeholder users, comments, and orders, but no Auth accounts.
 -- =========================================================
 
 -- 1. CITIES (5 thành phố)
@@ -109,25 +109,23 @@ ON CONFLICT (id) DO UPDATE SET
   description = EXCLUDED.description,
   status = EXCLUDED.status;
 
--- 6. USERS (10 tài khoản mẫu Movix)
-INSERT INTO users (id, username, full_name, email, password, phone, address, role, status, point, tier) VALUES
-('usr-admin-01', 'admin', 'Quản trị viên Movix', 'admin@movix.vn', '123', '0988888888', 'Hà Nội', 'admin', 'active', 9999, 'Quản trị viên'),
-('usr-1', 'thangnguyen', 'Nguyễn Toàn Thắng', 'thangnguyen13725@gmail.com', '123', '0987654321', 'TP. Hồ Chí Minh', 'customer', 'active', 450, 'Thành viên'),
-('usr-2', 'thaole', 'Lê Phương Thảo', 'thaole@gmail.com', '123', '0901112233', 'TP. Hồ Chí Minh', 'customer', 'active', 220, 'Thành viên'),
-('usr-3', 'minhanh', 'Trần Minh Anh', 'minhanh@gmail.com', '123', '0933445566', 'Đà Nẵng', 'customer', 'active', 80, 'Thành viên'),
-('usr-staff-01', 'nhanvien', 'Nguyễn Văn Nhân Viên', 'nhanvien@movix.vn', '123', '0911223344', 'Hà Nội', 'employee', 'active', 100, 'Nhân viên'),
-('usr-locked-01', 'taikhoankhoa', 'Tài Khoản Bị Khóa', 'khoa@movix.vn', '123', '0999888777', 'TP. Hồ Chí Minh', 'customer', 'Tạm khóa', 0, 'Thành viên'),
-('usr-4', 'nampham', 'Phạm Hoàng Nam', 'nampham@gmail.com', '123', '0912345678', 'Hà Nội', 'customer', 'active', 360, 'Thành viên'),
-('usr-5', 'linhdo', 'Đỗ Khánh Linh', 'linhdo@gmail.com', '123', '0977889900', 'TP. Hồ Chí Minh', 'customer', 'active', 510, 'Thành viên'),
-('usr-6', 'haivu', 'Vũ Đức Hải', 'haivu@gmail.com', '123', '0966554433', 'Hải Phòng', 'customer', 'active', 150, 'Thành viên'),
-('usr-staff-02', 'nhanvien2', 'Trần Thị Thu Hà', 'thuha@movix.vn', '123', '0922334455', 'TP. Hồ Chí Minh', 'employee', 'active', 120, 'Nhân viên')
+-- 6. DEMO PROFILES (not Auth accounts; roles here do not grant application privileges)
+INSERT INTO users (id, username, full_name, email, phone, address, role, status, point, tier) VALUES
+('usr-admin-01', 'admin', 'Quản trị viên Movix', 'admin@movix.vn', '0988888888', 'Hà Nội', 'customer', 'active', 0, 'Thành viên'),
+('usr-1', 'thangnguyen', 'Nguyễn Toàn Thắng', 'thangnguyen13725@gmail.com', '0987654321', 'TP. Hồ Chí Minh', 'customer', 'active', 450, 'Thành viên'),
+('usr-2', 'thaole', 'Lê Phương Thảo', 'thaole@gmail.com', '0901112233', 'TP. Hồ Chí Minh', 'customer', 'active', 220, 'Thành viên'),
+('usr-3', 'minhanh', 'Trần Minh Anh', 'minhanh@gmail.com', '0933445566', 'Đà Nẵng', 'customer', 'active', 80, 'Thành viên'),
+('usr-staff-01', 'nhanvien', 'Nguyễn Văn Nhân Viên', 'nhanvien@movix.vn', '0911223344', 'Hà Nội', 'customer', 'active', 100, 'Nhân viên'),
+('usr-locked-01', 'taikhoankhoa', 'Tài Khoản Bị Khóa', 'khoa@movix.vn', '0999888777', 'TP. Hồ Chí Minh', 'customer', 'active', 0, 'Thành viên'),
+('usr-4', 'nampham', 'Phạm Hoàng Nam', 'nampham@gmail.com', '0912345678', 'Hà Nội', 'customer', 'active', 360, 'Thành viên'),
+('usr-5', 'linhdo', 'Đỗ Khánh Linh', 'linhdo@gmail.com', '0977889900', 'TP. Hồ Chí Minh', 'customer', 'active', 510, 'Thành viên'),
+('usr-6', 'haivu', 'Vũ Đức Hải', 'haivu@gmail.com', '0966554433', 'Hải Phòng', 'customer', 'active', 150, 'Thành viên'),
+('usr-staff-02', 'nhanvien2', 'Trần Thị Thu Hà', 'thuha@movix.vn', '0922334455', 'TP. Hồ Chí Minh', 'customer', 'active', 120, 'Nhân viên')
 ON CONFLICT (id) DO UPDATE SET
   username = EXCLUDED.username,
   full_name = EXCLUDED.full_name,
   email = EXCLUDED.email,
   phone = EXCLUDED.phone,
-  role = EXCLUDED.role,
-  status = EXCLUDED.status,
   point = EXCLUDED.point,
   tier = EXCLUDED.tier;
 

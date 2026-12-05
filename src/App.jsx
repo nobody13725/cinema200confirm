@@ -15,14 +15,39 @@ import Profile from "./pages/Profile.jsx";
 import Promotions from "./pages/Promotions.jsx";
 import AdminLayout from "./pages/Admin/AdminLayout.jsx";
 import Chatbot from "./components/Chatbot.jsx";
-import { authService } from "./lib/supabaseClient.js";
+import { authService, initializeSupabaseSync } from "./lib/supabaseClient.js";
 
 export default function App() {
-  const [route, setRoute] = useState({ name: "home", params: {} });
-  const historyRef = useRef([{ name: "home", params: {} }]);
-  // Khôi phục phiên đăng nhập từ localStorage thay vì cố định tài khoản Admin
-  const [user, setUser] = useState(() => authService.getCurrentUser());
+  const [route, setRoute] = useState(() =>
+    new URLSearchParams(window.location.search).get("auth") === "recovery"
+      ? { name: "forgotPassword", params: { recovery: true } }
+      : { name: "home", params: {} }
+  );
+  const historyRef = useRef([route]);
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const authenticatedUser = await authService.restoreCurrentUser();
+        if (active) setUser(authenticatedUser);
+      } catch (error) {
+        console.error("Không thể khôi phục phiên Supabase Auth.", error);
+        if (active) {
+          setUser(null);
+          setToast("Không thể xác minh phiên đăng nhập. Vui lòng đăng nhập lại.");
+        }
+      }
+      await initializeSupabaseSync();
+      if (active) setAuthReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Đồng bộ với nút Back/Forward của trình duyệt
   useEffect(() => {
@@ -87,15 +112,25 @@ export default function App() {
   function onLogin(u) {
     setUser(u);
     authService.setCurrentUser(u);
-    const roleTitle = authService.isAdmin(u) ? "Quản trị viên (Admin)" : "Thành viên Movix";
+    const roleTitle = authService.isAdmin(u)
+      ? "Quản trị viên (Admin)"
+      : authService.isEmployee(u)
+        ? "Nhân viên Movix"
+        : "Thành viên Movix";
     showToast(`Đăng nhập thành công: ${u.fullName || u.name} (${roleTitle})`);
   }
 
-  function onLogout() {
-    authService.logout();
-    setUser(null);
-    showToast("Đã đăng xuất tài khoản an toàn.");
-    go("home");
+  async function onLogout(destination = "home") {
+    if (typeof destination !== "string") destination = "home";
+    try {
+      await authService.logout();
+      setUser(null);
+      showToast("Đã đăng xuất tài khoản an toàn.");
+      go(destination, destination === "login" ? { redirect: "admin" } : {});
+    } catch (error) {
+      console.error("Supabase sign-out failed.", error);
+      showToast("Không thể đăng xuất. Vui lòng thử lại.");
+    }
   }
 
   function showToast(msg) {
@@ -142,14 +177,16 @@ export default function App() {
       page = <Register go={go} goBack={goBack} onLogin={onLogin} />;
       break;
     case "forgotPassword":
-      page = <ForgotPassword go={go} goBack={goBack} />;
+      page = <ForgotPassword go={go} goBack={goBack} recovery={route.params?.recovery} />;
       break;
     case "profile":
       page = <Profile go={go} goBack={goBack} user={user} onLogout={onLogout} params={route.params} />;
       break;
     case "admin":
       // Phân quyền chặt chẽ: Chỉ tài khoản Admin mới được truy cập Bảng quản trị
-      if (!user) {
+      if (!authReady) {
+        page = <div className="section container">Đang xác minh phiên đăng nhập...</div>;
+      } else if (!user) {
         page = (
           <div className="section container" style={{ maxWidth: 520, margin: "60px auto", textAlign: "center" }}>
             <div className="card" style={{ padding: 36, boxShadow: "0 10px 25px rgba(0,0,0,0.06)" }}>
@@ -171,7 +208,7 @@ export default function App() {
             </div>
           </div>
         );
-      } else if (!authService.isAdmin(user) && user.role !== "employee" && user.role !== "staff") {
+      } else if (!authService.isStaffOrAdmin(user)) {
         page = (
           <div className="section container" style={{ maxWidth: 560, margin: "60px auto", textAlign: "center" }}>
             <div className="card" style={{ padding: 36, border: "1px solid #fecaca", background: "#fff5f5" }}>
@@ -191,11 +228,7 @@ export default function App() {
                 </button>
                 <button
                   className="btn btn-primary"
-                  onClick={() => {
-                    authService.logout();
-                    setUser(null);
-                    go("login", { redirect: "admin" });
-                  }}
+                  onClick={() => void onLogout("login")}
                 >
                   Đăng nhập tài khoản Admin khác
                 </button>
