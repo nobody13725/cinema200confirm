@@ -118,6 +118,8 @@ export default function MovieDetail({ go, goBack, params, user }) {
 
   if (!film) return null;
 
+  const filmGenreText = dbService.resolveFilmGenres(film);
+
   const isWatched =
     hasWatchedThisFilm ||
     Boolean(
@@ -293,6 +295,7 @@ export default function MovieDetail({ go, goBack, params, user }) {
             </span>
           </div>
           <div className="detail-meta-row">
+            <span>🎭 Thể loại: <strong style={{ color: "white" }}>{filmGenreText || "Đang cập nhật"}</strong></span>
             <span>🎞️ Định dạng: {film.format || "2D, 3D, IMAX"}</span>
             <span>📅 Khởi chiếu: {film.releaseDate || "Đang chiếu"}</span>
           </div>
@@ -508,6 +511,12 @@ export default function MovieDetail({ go, goBack, params, user }) {
         {/* Box Thông tin */}
         <div className="card">
           <h3 style={{ fontSize: 16, marginBottom: 14 }}>Thông tin tác phẩm</h3>
+          <div className="summary-row">
+            <span>Thể loại</span>
+            <span style={{ color: "var(--brand-700)", fontWeight: 700, textAlign: "right" }}>
+              {filmGenreText || "Đang cập nhật"}
+            </span>
+          </div>
           <div className="summary-row">
             <span>Thời lượng</span>
             <span style={{ color: "var(--ink-900)", fontWeight: 600 }}>{film.duration} phút</span>
@@ -773,13 +782,8 @@ export default function MovieDetail({ go, goBack, params, user }) {
                 return (
                   <div key={rec.movie_id} style={{ display: "flex", flexDirection: "column" }}>
                     <MovieCard movie={matchedFilm} go={go} />
-                    {rec.genres && (
-                      <div style={{ fontSize: 12, color: "var(--ink-600)", marginTop: 6, lineHeight: 1.4 }}>
-                        Thể loại: <strong>{rec.genres}</strong>
-                      </div>
-                    )}
                     {rec.reason && (
-                      <div style={{ fontSize: 12, color: "var(--brand-700)", marginTop: 3, lineHeight: 1.4, fontWeight: 500 }}>
+                      <div style={{ fontSize: 12, color: "var(--brand-700)", marginTop: 6, lineHeight: 1.4, fontWeight: 500 }}>
                         {rec.reason}
                       </div>
                     )}

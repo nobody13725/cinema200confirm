@@ -200,6 +200,7 @@ export default function Home({ go, user }) {
                 films.find((f) => f.title?.toLowerCase() === rec.title?.toLowerCase()) || {
                   id: filmIdKey,
                   title: rec.title,
+                  genre: rec.genres ? rec.genres.split("|").join(", ") : "",
                   posterUrl: rec.poster_url,
                   thumbnail: rec.poster_url,
                   rating: rec.predicted_rating || rec.score,
@@ -208,24 +209,12 @@ export default function Home({ go, user }) {
               return (
                 <div key={rec.movie_id} style={{ display: "flex", flexDirection: "column" }}>
                   <MovieCard movie={matchedFilm} go={go} />
-                  {rec.genres && (
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: "var(--ink-600)",
-                        marginTop: 6,
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      Thể loại: <strong>{rec.genres}</strong>
-                    </div>
-                  )}
                   {(rec.predicted_rating || rec.score || rec.reason) && (
                     <div
                       style={{
                         fontSize: 12,
                         color: "var(--brand-700)",
-                        marginTop: 3,
+                        marginTop: 6,
                         lineHeight: 1.4,
                         fontWeight: 500,
                       }}
@@ -558,6 +547,11 @@ export default function Home({ go, user }) {
                           >
                             {f.title}
                           </div>
+                          {f.genre && (
+                            <div style={{ fontSize: 12.5, color: "var(--brand-700)", fontWeight: 600, marginTop: 2 }}>
+                              🎭 {f.genre}
+                            </div>
+                          )}
                           <div className="film-meta" style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6 }}>
                             <span className="badge badge-amber" style={{ fontSize: 10, padding: "1px 6px" }}>
                               {f.ageRating || "P"}

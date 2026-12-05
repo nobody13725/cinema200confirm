@@ -59,11 +59,13 @@ export default function Movies({ go, params }) {
         f.description?.toLowerCase().includes(cleanQ);
 
       // 3. Thể loại (TC_SRCH_04)
+      const resolvedGenre = dbService.resolveFilmGenres(f).toLowerCase();
+      const catQuery = selectedCat.trim().toLowerCase();
       const matchGenre =
         selectedCat === "all" ||
-        (Array.isArray(f.genre)
-          ? f.genre.some((g) => g.toLowerCase().includes(selectedCat.toLowerCase()))
-          : (f.genre || f.category || "").toLowerCase().includes(selectedCat.toLowerCase()));
+        resolvedGenre.includes(catQuery) ||
+        (Array.isArray(f.genre) && f.genre.some((g) => g.toLowerCase().includes(catQuery))) ||
+        (typeof f.category === "string" && f.category.toLowerCase().includes(catQuery));
 
       // 4. Ngày chiếu (TC_SRCH_05, BUG_SRCH_02 / TC_SRCH_08)
       // Phải có ít nhất 1 suất chiếu vào ngày đã chọn
@@ -90,16 +92,30 @@ export default function Movies({ go, params }) {
     return filtered.slice(start, start + PAGE_SIZE);
   }, [filtered, currentPage]);
 
-  const allGenres = [
-    "Hành động",
-    "Kinh dị",
-    "Hài",
-    "Hoạt hình",
-    "Tâm lý",
-    "Khoa học viễn tưởng",
-    "Phiêu lưu",
-    "Tình cảm",
-  ];
+  const allGenres = useMemo(() => {
+    const set = new Set(categories.map((c) => c.title).filter(Boolean));
+    films.forEach((f) => {
+      const gStr = dbService.resolveFilmGenres(f);
+      if (gStr) {
+        gStr.split(",").forEach((part) => {
+          const trimmed = part.trim();
+          if (trimmed) set.add(trimmed);
+        });
+      }
+    });
+    if (set.size === 0) {
+      return [
+        "Hành động",
+        "Kinh dị & Bí ẩn",
+        "Hài hước",
+        "Hoạt hình & Anime",
+        "Chính kịch & Tâm lý",
+        "Khoa học viễn tưởng",
+        "Gia đình & Tình cảm",
+      ];
+    }
+    return Array.from(set);
+  }, [categories, films]);
 
   return (
     <section className="section container">

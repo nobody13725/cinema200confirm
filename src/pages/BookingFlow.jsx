@@ -948,6 +948,11 @@ export default function BookingFlow({ go, goBack: appGoBack, params, user }) {
               <h3 style={{ fontSize: 16, margin: 0, lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {movie.title}
               </h3>
+              {movie.genre && (
+                <div style={{ fontSize: 12, color: "var(--ink-600)", fontWeight: 600, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  🎭 {movie.genre}
+                </div>
+              )}
               <div style={{ fontSize: 12, color: "var(--brand-600)", fontWeight: 600, marginTop: 3 }}>
                 {movie.format || "2D, 3D"} · {movie.ageRating || "P"} · {movie.duration || 120}p
               </div>

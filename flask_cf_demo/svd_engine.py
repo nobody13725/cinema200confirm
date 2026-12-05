@@ -1100,13 +1100,22 @@ def record_website_activity(payload):
 
     conn.commit()
     conn.close()
-    sync_ai_recommendation(retrain_ai_model=False)
 
-    return get_viewer_recommendations(
+    retrained_meta = None
+    if event_type in ("rated", "website_review"):
+        retrained_meta = train_and_save_model()
+    else:
+        sync_ai_recommendation(retrain_ai_model=False)
+
+    viewer_result = get_viewer_recommendations(
         web_user_id=payload.get("web_user_id"),
         email=payload.get("email"),
         user_id=uid,
     )
+    if retrained_meta is not None:
+        viewer_result["auto_retrained"] = True
+        viewer_result["retrained_model"] = retrained_meta
+    return viewer_result
 
 
 def sync_from_side_a(payload):
@@ -1172,6 +1181,7 @@ def sync_from_side_a(payload):
         if (row["user_id"], row["movie_id"]) not in active_order_pairs:
             cur.execute("DELETE FROM watch_history WHERE id = ?", (row["id"],))
 
+    has_new_reviews = False
     for cm in payload.get("comments", []):
         uid = resolve_user_id(cur, web_user_id=cm.get("userId"), full_name=cm.get("userName"))
         mid = resolve_movie_id(cur, web_film_id=cm.get("filmId"), title=cm.get("filmTitle"))
@@ -1187,11 +1197,16 @@ def sync_from_side_a(payload):
                     """,
                     (uid, mid, rating_val, str(cm.get("content") or ""), now_str),
                 )
+                if cur.rowcount and cur.rowcount > 0:
+                    has_new_reviews = True
 
     conn.commit()
     conn.close()
-    sync_ai_recommendation(retrain_ai_model=False)
-    return {"ok": True}
+    if has_new_reviews:
+        train_and_save_model()
+    else:
+        sync_ai_recommendation(retrain_ai_model=False)
+    return {"ok": True, "auto_retrained": has_new_reviews}
 
 
 def get_dashboard_state(active_user_id=1, alpha=None, genre_filter=None):
@@ -1391,7 +1406,7 @@ def add_website_rating(user_id, movie_id, rating, comment="", alpha=0.65, genre_
     )
     conn.commit()
     conn.close()
-    sync_ai_recommendation(retrain_ai_model=False)
+    train_and_save_model()
     return get_dashboard_state(int(user_id), alpha=alpha, genre_filter=genre_filter)
 
 

@@ -1,53 +1,30 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
-import { GoogleGenAI, Type, type FunctionDeclaration } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type, type FunctionDeclaration } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DEFAULT_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim() || "gemini-3.8-flash";
+const DEFAULT_GEMINI_MODEL = (process.env.GEMINI_MODEL || "").trim() || "gemini-4-hydrogen";
 
-function getGeminiClients() {
-  const keys = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_BACKUP,
-  ]
-    .map((key) => (key || "").trim())
-    .filter((key) => key && key !== "MY_GEMINI_API_KEY");
-
-  return Array.from(new Set(keys)).map(
-    (apiKey) =>
-      new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          timeout: 25000,
-          headers: {
-            "User-Agent": "aistudio-build",
-          },
-        },
-      })
-  );
-}
-
-async function generateWithGeminiFallback<T>(
-  clients: GoogleGenAI[],
-  generate: (client: GoogleGenAI) => Promise<T>
-): Promise<T> {
-  let lastError: unknown;
-  for (const [index, client] of clients.entries()) {
-    try {
-      return await generate(client);
-    } catch (error) {
-      lastError = error;
-      if (index < clients.length - 1) {
-        console.warn("[Gemini] Primary request failed; retrying with backup key.");
-      }
-    }
+function getGeminiClient() {
+  const key = (process.env.GEMINI_API_KEY || "").trim();
+  if (!key || key === "MY_GEMINI_API_KEY") {
+    return null;
   }
-  throw lastError instanceof Error ? lastError : new Error("Gemini request failed.");
+  return new GoogleGenAI({
+    apiKey: key,
+    httpOptions: {
+      timeout: 18000,
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
 }
 
 const MOVIX_CHAT_TOOLS: FunctionDeclaration[] = [
@@ -291,23 +268,14 @@ function runPythonScript(scriptPath: string, args: string[], stdinPayload?: unkn
   }
   if (result.status !== 0) {
     const errText = result.stderr || result.stdout || "Python engine execution failed";
-    let message = errText;
     try {
-      const parsed: unknown = JSON.parse(errText);
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        "error" in parsed &&
-        typeof parsed.error === "string"
-      ) {
-        message = parsed.error;
-      }
+      const parsed = JSON.parse(errText);
+      const err = new Error(parsed.error || errText);
+      (err as Error & { statusCode?: number }).statusCode = 400;
+      throw err;
     } catch {
-      // Python may return plain-text stderr instead of JSON.
+      throw new Error(errText);
     }
-    const error = new Error(message) as Error & { statusCode?: number };
-    error.statusCode = 400;
-    throw error;
   }
   return JSON.parse(result.stdout);
 }
@@ -362,15 +330,11 @@ async function startServer() {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 900);
-      let fastRes: Response;
-      try {
-        fastRes = await fetch(
-          `${fastApiBase}/api/recommendations/${encodeURIComponent(userId)}?top_n=${topN}`,
-          { signal: controller.signal }
-        );
-      } finally {
-        clearTimeout(timer);
-      }
+      const fastRes = await fetch(
+        `${fastApiBase}/api/recommendations/${encodeURIComponent(userId)}?top_n=${topN}`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timer);
       if (fastRes.ok) {
         const fastData = await fastRes.json();
         return res.json({ ...fastData, via: "fastapi" });
@@ -516,26 +480,15 @@ async function startServer() {
     }
   });
 
-  // API (AI Chatbot - Bước 2): Gemini Function Calling kết nối dữ liệu thật Movix & SVD
-  app.post("/api/chat", async (req, res) => {
-    const aiClients = getGeminiClients();
-    if (aiClients.length === 0) {
-      return res.status(503).json({
-        error:
-          "Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets (hoặc file .env) trên máy chủ để dùng chế độ Gemini AI.",
-        code: "MISSING_GEMINI_API_KEY",
-      });
-    }
-
-    const body = req.body || {};
-    const message = typeof body.message === "string" ? body.message.trim() : "";
-    if (!message) {
-      return res.status(400).json({ error: "Nội dung tin nhắn không được để trống." });
-    }
-
-    const user = body.user && typeof body.user === "object" ? body.user : null;
-    const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
-    const ctx = body.contextSnapshot && typeof body.contextSnapshot === "object" ? body.contextSnapshot : {};
+  // Helper dùng chung cho cả /api/chat và /api/chat/stream
+  const createChatSession = (
+    ai: GoogleGenAI,
+    body: Record<string, unknown>,
+    message: string
+  ) => {
+    const user = body.user && typeof body.user === "object" ? (body.user as Record<string, unknown>) : null;
+    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const ctx = body.contextSnapshot && typeof body.contextSnapshot === "object" ? (body.contextSnapshot as Record<string, unknown>) : {};
 
     const films = Array.isArray(ctx.films) ? ctx.films : [];
     const cities = Array.isArray(ctx.cities) ? ctx.cities : [];
@@ -613,7 +566,9 @@ async function startServer() {
         collectedActions.push(action);
       }
     };
-    let autoNavigateTarget: Record<string, unknown> | null = null;
+    const navState: { autoNavigateTarget: Record<string, unknown> | null } = {
+      autoNavigateTarget: null,
+    };
 
     const executeToolCall = (name: string, args: Record<string, unknown> = {}) => {
       if (name === "get_svd_recommendations") {
@@ -919,7 +874,9 @@ async function startServer() {
           label,
         };
         pushAction(`nav:${dest}:${JSON.stringify(navParams)}`, navAction);
-        if (args.auto_redirect === true) autoNavigateTarget = navAction;
+        if (args.auto_redirect === true) {
+          navState.autoNavigateTarget = navAction;
+        }
 
         return {
           buttonCreated: true,
@@ -1100,12 +1057,71 @@ async function startServer() {
       return { error: `Unknown tool: ${name}` };
     };
 
+    const promoDigest = promotions
+      .filter((p: Record<string, unknown>) => {
+        const stLower = String(p.status || "").toLowerCase();
+        return !p.status || stLower.includes("hoạt động") || stLower.includes("active");
+      })
+      .slice(0, 7)
+      .map(
+        (p: Record<string, unknown>) =>
+          `- ${p.code}: giảm ${p.discountPercent || 0}% (tối đa ${Number(p.maxDiscount || 0).toLocaleString("vi-VN")}đ) — ${p.title || p.description || ""}`
+      )
+      .join("\n");
+
+    const comboDigest = comboFoods
+      .slice(0, 6)
+      .map((c: Record<string, unknown>) => `- ${c.name}: ${Number(c.price || 0).toLocaleString("vi-VN")}đ`)
+      .join("\n");
+
+    const userOrdersDigest = user
+      ? userOrders
+          .slice(0, 5)
+          .map(
+            (o: Record<string, unknown>) =>
+              `- #${o.ticketCode}: ${o.filmTitle} (${o.cinemaName} · ${o.showtimeDate} ${o.showtimeTime}) -> ${o.statusLabel || o.orderStatus}`
+          )
+          .join("\n")
+      : "";
+
+    const msgPlain = stripVN(message);
+    let precomputedSvdSection = "";
+    const precomputedToolsUsed: string[] = [];
+    if (
+      msgPlain.includes("svd") ||
+      msgPlain.includes("so thich") ||
+      msgPlain.includes("hop gu") ||
+      msgPlain.includes("goi y") ||
+      msgPlain.includes("nen xem") ||
+      msgPlain.includes("xem gi") ||
+      msgPlain.includes("de xuat")
+    ) {
+      try {
+        const svdPre = executeToolCall("get_svd_recommendations", { top_n: 5 }) as {
+          strategy?: string;
+          recommendations?: Array<Record<string, unknown>>;
+        };
+        if (Array.isArray(svdPre?.recommendations) && svdPre.recommendations.length > 0) {
+          precomputedToolsUsed.push("get_svd_recommendations");
+          const svdLines = svdPre.recommendations
+            .map(
+              (r, i) =>
+                `${i + 1}. ${r.title} (${r.genres}) — SVD ${r.predicted_rating}★${r.reason ? ` · ${r.reason}` : ""}`
+            )
+            .join("\n");
+          precomputedSvdSection = `Kết quả SVD AI đã tính sẵn cho khách (${svdPre.strategy || "svd"}):\n${svdLines}`;
+        }
+      } catch {
+        // Bỏ qua nếu SVD CLI bận, tool get_svd_recommendations vẫn sẵn sàng cho model gọi
+      }
+    }
+
     const userSummary = user
       ? `Người dùng đang đăng nhập: ${user.fullName || user.name || "Khán giả"} (id=${user.id}, role=${user.role || "customer"}).`
       : "Người dùng hiện là khách vãng lai chưa đăng nhập.";
 
     const catalogFilmDigest = films
-      .slice(0, 18)
+      .slice(0, 20)
       .map(
         (f: Record<string, unknown>) =>
           `- ${f.title}${Array.isArray(f.otherTitles) && f.otherTitles.length > 0 ? ` (${f.otherTitles[0]})` : ""} [${f.status || "Đang chiếu"} | ${f.ageRating || "P"} | ${f.genre || ""} | ${f.rating || 8.5}★ | ${f.duration || 120}p]`
@@ -1118,43 +1134,111 @@ async function startServer() {
       .join("\n");
 
     const systemInstruction = [
-      "Bạn là trợ lý Movix. Trả lời bằng tiếng Việt tự nhiên, súc tích; chỉ hỗ trợ phim, gợi ý SVD, lịch chiếu/rạp, vé, giá/combo, khuyến mãi, lịch sử xem/đánh giá và hướng dẫn ứng dụng.",
+      "Bạn là Trợ lý AI thông minh chính thức của hệ thống rạp chiếu phim Movix.",
       userSummary,
-      `Giờ địa phương: ${todayYMD} ${nowHM}.`,
-      "Phim:\n" + (catalogFilmDigest || "(chưa có dữ liệu phim)"),
-      "Rạp:\n" + (cinemaDigest || "(chưa có dữ liệu rạp)"),
-      "Dùng ngữ cảnh hội thoại gần nhất cho câu hỏi nối tiếp. Dùng function tools để tra dữ liệu hiện thời; truyền đủ mọi điều kiện người dùng nêu như tuổi, ngày/giờ, thành phố, thể loại và số ghế.",
-      "Khi hỏi thời gian chờ suất chiếu, nêu thời gian còn lại, rạp và giờ bắt đầu; không liệt kê dư lịch chiếu. Khi muốn mở trang/bộ lọc, dùng navigate_movix_page.",
-      "Tính tiền bằng get_ticket_pricing_and_combos. Tuân thủ giới hạn tuổi phim; không tiết lộ doanh thu hoặc chức năng quản trị cho nhân viên.",
-      "Không dùng markdown thô (** hoặc ##).",
-    ].join("\n");
+      `Ngày giờ hiện tại tại trình duyệt của khách: ${todayYMD} ${nowHM}.`,
+      "Danh mục phim hiện có trên Movix:\n" + (catalogFilmDigest || "(chưa có dữ liệu phim)"),
+      "Hệ thống rạp Movix:\n" + (cinemaDigest || "(chưa có dữ liệu rạp)"),
+      promoDigest ? "Khuyến mãi đang mở:\n" + promoDigest : "",
+      "Giá vé chuẩn: Ghế Thường 80.000đ, Ghế VIP 95.000đ, Ghế đôi Sweetbox 150.000đ/cặp." +
+        (comboDigest ? "\nCombo bắp nước:\n" + comboDigest : ""),
+      userOrdersDigest
+        ? `Đơn vé gần đây của khách:\n${userOrdersDigest}\nPhim đã xem: ${watchHistory.slice(0, 5).map((w: Record<string, unknown>) => w.filmTitle).join(", ") || "Chưa có"}`
+        : "",
+      precomputedSvdSection,
+      "Quy tắc suy luận thông minh & bắt buộc:",
+      "1. Hiểu ngữ cảnh hội thoại nhiều lượt (multi-turn): Nếu khách hỏi nối tiếp như 'phim đó', 'thế còn ngày mai?', 'ở Sài Gòn thì sao?', 'đặt vé luôn', hãy tự suy ra tên phim/thành phố/rạp từ các tin nhắn ngay trước đó.",
+      "2. Chỉ trả lời các chủ đề liên quan đến điện ảnh, gợi ý phim SVD, lịch chiếu, rạp, tính tiền vé & combo, khuyến mãi, tra cứu vé, lịch sử đã xem và quy trình duyệt vé/đánh giá tại Movix.",
+      "3. Trả lời NGAY nếu dữ liệu đã có sẵn ở trên (khuyến mãi, giá vé/combo, phim, rạp, gợi ý SVD đã tính sẵn, đơn vé). Chỉ gọi Function Calling khi cần lọc suất chiếu/ghế trống theo thời gian thực, tra mã vé cụ thể, tính tổng tiền phức tạp hoặc tạo nút chuyển trang.",
+      "4. Khi khách hỏi lịch chiếu theo điều kiện (tuổi, buổi, thành phố, ngày, thể loại, số ghế), truyền đồng thời vào search_movies_and_showtimes.",
+      "5. Nếu khách hỏi đếm ngược/chờ đợi ('bao nhiêu giờ nữa', 'suất sớm nhất'), trả lời thẳng khoảng thời gian còn lại (timeUntilText), rạp và giờ bắt đầu — không liệt kê dài dòng.",
+      "6. Nếu khách hỏi tính chi phí vé + combo + mã giảm giá cụ thể, gọi get_ticket_pricing_and_combos để tính chính xác từng đồng.",
+      "7. Nếu khách muốn mở trang có bộ lọc, gọi navigate_movix_page hoặc search_movies_and_showtimes để gắn nút bấm.",
+      "8. Trả lời bằng tiếng Việt tự nhiên, ngắn gọn, đi thẳng trọng tâm, KHÔNG dùng markdown ** hoặc ## vì khung chat hiển thị văn bản thuần.",
+      "9. Tuân thủ giới hạn độ tuổi nghiêm ngặt và không tiết lộ doanh thu hay chức năng Admin cho employee/customer.",
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-    try {
-      const contents: Array<Record<string, unknown>> = [];
+    const buildChatContents = () => {
+      const list: Array<Record<string, unknown>> = [];
       for (const h of history) {
         if (h && typeof h.text === "string" && h.text.trim()) {
-          const text = h.text.trim();
-          const recentText = text.length > 1200 ? `...[đã rút gọn lịch sử]...\n${text.slice(-1200)}` : text;
-          contents.push({
+          list.push({
             role: h.sender === "user" ? "user" : "model",
-            parts: [{ text: recentText }],
+            parts: [{ text: h.text.trim() }],
           });
         }
       }
-      contents.push({ role: "user", parts: [{ text: message }] });
+      list.push({ role: "user", parts: [{ text: message }] });
+      return list;
+    };
 
-      const toolsUsed: string[] = [];
-      let response = await generateWithGeminiFallback(aiClients, (ai) =>
-        ai.models.generateContent({
-          model: DEFAULT_GEMINI_MODEL,
-          contents: contents as never,
-          config: {
-            systemInstruction,
-            temperature: 0.35,
-            tools: [{ functionDeclarations: MOVIX_CHAT_TOOLS }],
-          },
-        })
-      );
+    const geminiChatConfig = {
+      systemInstruction,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      tools: [{ functionDeclarations: MOVIX_CHAT_TOOLS }],
+    };
+
+    return {
+      ai,
+      contents: buildChatContents(),
+      geminiChatConfig,
+      toolsUsed: precomputedToolsUsed,
+      collectedActions,
+      navState,
+      executeToolCall,
+    };
+  };
+
+  const mapGeminiHttpStatus = (err: unknown) => {
+    const msg = (err as Error)?.message || "Không thể kết nối đến Gemini API.";
+    const lower = msg.toLowerCase();
+    const status =
+      lower.includes("504") ||
+      lower.includes("deadline_exceeded") ||
+      lower.includes("deadline expired") ||
+      lower.includes("etimedout") ||
+      lower.includes("timeout") ||
+      lower.includes("aborted")
+        ? 504
+        : msg.includes("403") || msg.includes("PERMISSION_DENIED")
+        ? 403
+        : msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")
+        ? 429
+        : msg.includes("503") || lower.includes("unavailable") || lower.includes("high demand")
+        ? 503
+        : msg.includes("400") || msg.includes("API_KEY_INVALID")
+        ? 400
+        : 500;
+    return { status, msg };
+  };
+
+  // API (AI Chatbot - JSON chuẩn, nhanh với ThinkingLevel.LOW)
+  app.post("/api/chat", async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          "Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets (hoặc file .env) trên máy chủ để dùng chế độ Gemini AI.",
+        code: "MISSING_GEMINI_API_KEY",
+      });
+    }
+
+    const body = req.body || {};
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) {
+      return res.status(400).json({ error: "Nội dung tin nhắn không được để trống." });
+    }
+
+    const session = createChatSession(ai, body, message);
+
+    try {
+      let response = await ai.models.generateContent({
+        model: DEFAULT_GEMINI_MODEL,
+        contents: session.contents as never,
+        config: session.geminiChatConfig,
+      });
 
       for (let step = 0; step < 3; step++) {
         const calls = response.functionCalls;
@@ -1162,15 +1246,15 @@ async function startServer() {
 
         const previousContent = response.candidates?.[0]?.content;
         if (!previousContent) break;
-        contents.push(previousContent as unknown as Record<string, unknown>);
+        session.contents.push(previousContent as unknown as Record<string, unknown>);
 
         const responseParts: Array<Record<string, unknown>> = [];
         for (const call of calls) {
           const fnName = call.name || "";
-          toolsUsed.push(fnName);
+          session.toolsUsed.push(fnName);
           let fnResult: unknown;
           try {
-            fnResult = executeToolCall(fnName, (call.args || {}) as Record<string, unknown>);
+            fnResult = session.executeToolCall(fnName, (call.args || {}) as Record<string, unknown>);
           } catch (toolErr) {
             fnResult = { error: (toolErr as Error).message };
           }
@@ -1183,52 +1267,30 @@ async function startServer() {
           });
         }
 
-        contents.push({
+        session.contents.push({
           role: "user",
           parts: responseParts,
         });
 
-        response = await generateWithGeminiFallback(aiClients, (ai) =>
-          ai.models.generateContent({
-            model: DEFAULT_GEMINI_MODEL,
-            contents: contents as never,
-            config: {
-              systemInstruction,
-              temperature: 0.35,
-              tools: [{ functionDeclarations: MOVIX_CHAT_TOOLS }],
-            },
-          })
-        );
+        response = await ai.models.generateContent({
+          model: DEFAULT_GEMINI_MODEL,
+          contents: session.contents as never,
+          config: session.geminiChatConfig,
+        });
       }
 
-      const replyText = (response.text || "").trim() || "Tôi đã kiểm tra dữ liệu Movix cho bạn, mời bạn xem các gợi ý bên dưới nhé!";
+      const replyText =
+        (response.text || "").trim() ||
+        "Tôi đã kiểm tra dữ liệu Movix cho bạn, mời bạn xem các gợi ý bên dưới nhé!";
       return res.json({
         reply: replyText,
         model: DEFAULT_GEMINI_MODEL,
-        toolsUsed: Array.from(new Set(toolsUsed)),
-        actions: collectedActions,
-        autoNavigate: autoNavigateTarget,
+        toolsUsed: Array.from(new Set(session.toolsUsed)),
+        actions: session.collectedActions,
+        autoNavigate: session.navState.autoNavigateTarget,
       });
     } catch (err) {
-      const msg = (err as Error)?.message || "Không thể kết nối đến Gemini API.";
-      const lower = msg.toLowerCase();
-      const status =
-        lower.includes("504") ||
-        lower.includes("deadline_exceeded") ||
-        lower.includes("deadline expired") ||
-        lower.includes("etimedout") ||
-        lower.includes("timeout") ||
-        lower.includes("aborted")
-          ? 504
-          : msg.includes("403") || msg.includes("PERMISSION_DENIED")
-          ? 403
-          : msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")
-          ? 429
-          : msg.includes("503") || lower.includes("unavailable") || lower.includes("high demand")
-          ? 503
-          : msg.includes("400") || msg.includes("API_KEY_INVALID")
-          ? 400
-          : 500;
+      const { status, msg } = mapGeminiHttpStatus(err);
       return res.status(status).json({
         error: `Lỗi Gemini AI (${status}): ${msg}`,
         code:
@@ -1239,6 +1301,200 @@ async function startServer() {
             : undefined,
       });
     }
+  });
+
+  // API (AI Chatbot - Streaming SSE): Trả chữ ngay từng phần kết hợp ThinkingLevel.LOW
+  app.post("/api/chat/stream", async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          "Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets (hoặc file .env) trên máy chủ để dùng chế độ Gemini AI.",
+        code: "MISSING_GEMINI_API_KEY",
+      });
+    }
+
+    const body = req.body || {};
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) {
+      return res.status(400).json({ error: "Nội dung tin nhắn không được để trống." });
+    }
+
+    const session = createChatSession(ai, body, message);
+    let sseStarted = false;
+    let clientClosed = false;
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+      }
+    });
+
+    const startSse = () => {
+      if (sseStarted) return;
+      sseStarted = true;
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.flushHeaders?.();
+      res.write(": connected\n\n");
+    };
+
+    const writeSse = (payload: Record<string, unknown>) => {
+      if (clientClosed || res.writableEnded) return;
+      startSse();
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    startSse();
+
+    try {
+      let fullText = "";
+
+      for (let step = 0; step < 3; step++) {
+        const stream = await ai.models.generateContentStream({
+          model: DEFAULT_GEMINI_MODEL,
+          contents: session.contents as never,
+          config: session.geminiChatConfig,
+        });
+
+        const turnCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }> = [];
+        const modelParts: Array<Record<string, unknown>> = [];
+
+        for await (const chunk of stream) {
+          if (clientClosed) break;
+
+          const candidateParts = chunk.candidates?.[0]?.content?.parts;
+          if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+            for (const p of candidateParts) {
+              modelParts.push(p as unknown as Record<string, unknown>);
+            }
+          }
+
+          if (chunk.functionCalls && chunk.functionCalls.length > 0) {
+            for (const c of chunk.functionCalls) {
+              turnCalls.push({
+                id: c.id,
+                name: c.name,
+                args: (c.args || {}) as Record<string, unknown>,
+              });
+            }
+          }
+
+          if (chunk.text) {
+            fullText += chunk.text;
+            writeSse({ type: "chunk", text: chunk.text });
+          }
+        }
+
+        if (clientClosed || turnCalls.length === 0) {
+          break;
+        }
+
+        session.contents.push({
+          role: "model",
+          parts:
+            modelParts.length > 0
+              ? modelParts
+              : turnCalls.map((c) => ({
+                  functionCall: {
+                    ...(c.id ? { id: c.id } : {}),
+                    name: c.name,
+                    args: c.args || {},
+                  },
+                })),
+        });
+
+        const responseParts: Array<Record<string, unknown>> = [];
+        for (const call of turnCalls) {
+          const fnName = call.name || "";
+          session.toolsUsed.push(fnName);
+          let fnResult: unknown;
+          try {
+            fnResult = session.executeToolCall(fnName, call.args || {});
+          } catch (toolErr) {
+            fnResult = { error: (toolErr as Error).message };
+          }
+          responseParts.push({
+            functionResponse: {
+              id: call.id,
+              name: fnName,
+              response: { result: fnResult },
+            },
+          });
+        }
+
+        session.contents.push({
+          role: "user",
+          parts: responseParts,
+        });
+      }
+
+      if (!clientClosed && !res.writableEnded) {
+        const finalReply =
+          fullText.trim() ||
+          "Tôi đã kiểm tra dữ liệu Movix cho bạn, mời bạn xem các gợi ý bên dưới nhé!";
+        writeSse({
+          type: "done",
+          reply: finalReply,
+          model: DEFAULT_GEMINI_MODEL,
+          toolsUsed: Array.from(new Set(session.toolsUsed)),
+          actions: session.collectedActions,
+          autoNavigate: session.navState.autoNavigateTarget,
+        });
+      }
+    } catch (err) {
+      const { status, msg } = mapGeminiHttpStatus(err);
+      const code =
+        status === 504
+          ? "GEMINI_TIMEOUT"
+          : status === 503
+          ? "GEMINI_UNAVAILABLE"
+          : undefined;
+      if (!sseStarted) {
+        return res.status(status).json({ error: `Lỗi Gemini AI (${status}): ${msg}`, code });
+      }
+      if (!clientClosed && !res.writableEnded) {
+        writeSse({ type: "error", status, error: `Lỗi Gemini AI (${status}): ${msg}`, code });
+      }
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  // Cung cấp file SQL schema/seed đọc từ đĩa để AdminSupabase sao chép 1 chạm
+  app.get("/api/supabase/sql/:kind", (req, res) => {
+    const kind = String(req.params.kind || "").trim().toLowerCase();
+    const filename =
+      kind === "schema"
+        ? "supabase_schema.sql"
+        : kind === "seed"
+        ? "supabase_seed.sql"
+        : null;
+    if (!filename) {
+      return res.status(400).json({ error: "Chỉ hỗ trợ schema hoặc seed." });
+    }
+    try {
+      const sqlContent = fs.readFileSync(path.resolve(__dirname, filename), "utf-8");
+      return res.json({ ok: true, filename, sql: sqlContent });
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Download Word (.docx) tài liệu hướng dẫn thuyết trình & demo SVD
+  app.get(["/api/docs/svd-demo.docx", "/Huong_Dan_Thuyet_Trinh_Demo_SVD.docx"], (_req, res) => {
+    const docxPath = path.resolve(__dirname, "public/Huong_Dan_Thuyet_Trinh_Demo_SVD.docx");
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      'attachment; filename="Huong_Dan_Thuyet_Trinh_Demo_SVD.docx"'
+    );
+    res.sendFile(docxPath);
   });
 
   // Vite middleware for development; static assets for production

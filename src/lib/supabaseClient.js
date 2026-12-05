@@ -455,11 +455,40 @@ export const dbService = {
   },
 
   // Films
+  resolveFilmGenres(film, customCategories = null) {
+    if (!film) return "";
+    if (Array.isArray(film.genre) && film.genre.length > 0) {
+      return film.genre.join(", ");
+    }
+    if (typeof film.genre === "string" && film.genre.trim()) {
+      return film.genre.trim();
+    }
+    if (Array.isArray(film.categoryIds) && film.categoryIds.length > 0) {
+      const cats = customCategories || getDb().categories || [];
+      return film.categoryIds
+        .map((cid) => cats.find((c) => c.id === cid)?.title)
+        .filter(Boolean)
+        .join(", ");
+    }
+    return "";
+  },
   getFilms() {
-    return getDb().films || [];
+    const db = getDb();
+    const cats = db.categories || [];
+    return (db.films || []).map((f) => ({
+      ...f,
+      genre: this.resolveFilmGenres(f, cats),
+    }));
   },
   getFilm(id) {
-    return getDb().films.find((f) => f.id === id);
+    const db = getDb();
+    const cats = db.categories || [];
+    const found = (db.films || []).find((f) => f.id === id);
+    if (!found) return undefined;
+    return {
+      ...found,
+      genre: this.resolveFilmGenres(found, cats),
+    };
   },
   addFilm(data) {
     requireAdminRole("thêm phim mới");
@@ -490,6 +519,7 @@ export const dbService = {
     const db = getDb();
     db.films = db.films.filter((f) => f.id !== id);
     saveDb(db);
+    cfService.syncCatalog();
   },
 
   // Showtimes
@@ -1083,14 +1113,14 @@ export const dbService = {
     return fresh;
   },
 
-  // Remote Supabase Test & Sync helpers
+  // Remote Supabase Test & Sync helpers (Đầy đủ 11 bảng CSDL Movix)
   async testRemoteConnection() {
     const client = getSupabaseClient();
     if (!client) {
-      return { ok: false, error: "Chưa cấu hình Supabase URL hoặc Anon Key." };
+      return { ok: false, error: "Chưa cấu hình Supabase Project URL hoặc Anon/Publishable Key." };
     }
     try {
-      const { data, error } = await client.from("films").select("id, title").limit(1);
+      const { data, error } = await client.from("films").select("id, title").limit(3);
       if (error) {
         return { ok: false, error: error.message };
       }
@@ -1104,66 +1134,470 @@ export const dbService = {
     requireAdminRole("đồng bộ dữ liệu lên Supabase");
     const client = getSupabaseClient();
     if (!client) {
-      throw new Error("Chưa cấu hình Supabase URL và Key.");
+      throw new Error("Chưa cấu hình Supabase Project URL và Anon/Publishable Key.");
     }
     const db = getDb();
+    const catTitleMap = new Map((db.categories || []).map((c) => [c.id, c.title]));
 
-    // Insert cities
-    if (db.cities?.length) {
-      await client.from("cities").upsert(
-        db.cities.map((c) => ({ id: c.id, name: c.name }))
-      );
-    }
-    // Insert categories
-    if (db.categories?.length) {
-      await client.from("categories").upsert(
-        db.categories.map((c) => ({ id: c.id, title: c.title }))
-      );
-    }
-    // Insert films
-    if (db.films?.length) {
-      await client.from("films").upsert(
-        db.films.map((f) => ({
+    const upsertTable = async (table, rows) => {
+      if (!rows || rows.length === 0) return 0;
+      const chunkSize = 100;
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        const chunk = rows.slice(i, i + chunkSize);
+        const { error } = await client.from(table).upsert(chunk, { onConflict: "id" });
+        if (error) {
+          throw new Error(`Lỗi bảng "${table}": ${error.message}`);
+        }
+      }
+      return rows.length;
+    };
+
+    const validCityIds = new Set((db.cities || []).map((c) => c.id));
+    const validCinemaIds = new Set((db.cinemas || []).map((c) => c.id));
+    const validRoomIds = new Set((db.rooms || []).map((r) => r.id));
+    const validFilmIds = new Set((db.films || []).map((f) => f.id));
+    const validUserIds = new Set((db.users || []).map((u) => u.id));
+    const validShowtimeIds = new Set((db.showtimes || []).map((s) => s.id));
+
+    const breakdown = {};
+
+    breakdown.cities = await upsertTable(
+      "cities",
+      (db.cities || []).map((c) => ({ id: c.id, name: c.name }))
+    );
+
+    breakdown.categories = await upsertTable(
+      "categories",
+      (db.categories || []).map((c) => ({ id: c.id, title: c.title }))
+    );
+
+    breakdown.users = await upsertTable(
+      "users",
+      (db.users || []).map((u) => ({
+        id: u.id,
+        username: u.username || null,
+        full_name: u.fullName || u.name || "",
+        email: u.email,
+        password: u.password || "123",
+        phone: u.phone || null,
+        address: u.address || null,
+        avatar: u.avatar || null,
+        role: u.role || "customer",
+        status: u.status || "active",
+        point: Number(u.point || 0),
+        tier: u.tier || "Thành viên",
+        deleted: Boolean(u.deleted),
+      }))
+    );
+
+    breakdown.cinemas = await upsertTable(
+      "cinemas",
+      (db.cinemas || []).map((c) => ({
+        id: c.id,
+        name: c.name,
+        address: c.address || "",
+        hotline: c.hotline || null,
+        amenities: Array.isArray(c.amenities) ? c.amenities : [],
+        status: c.status || "Hoạt động",
+        avatar: c.avatar || null,
+        banner: c.banner || null,
+        description: c.description || null,
+        city_id: validCityIds.has(c.cityId) ? c.cityId : null,
+      }))
+    );
+
+    breakdown.rooms = await upsertTable(
+      "rooms",
+      (db.rooms || []).map((r) => ({
+        id: r.id,
+        cinema_id: validCinemaIds.has(r.cinemaId) ? r.cinemaId : null,
+        name: r.name,
+        seat_layout: Array.isArray(r.seatLayout) ? r.seatLayout : [],
+      }))
+    );
+
+    breakdown.films = await upsertTable(
+      "films",
+      (db.films || []).map((f) => {
+        const computedGenre =
+          f.genre ||
+          (Array.isArray(f.categoryIds)
+            ? f.categoryIds.map((id) => catTitleMap.get(id)).filter(Boolean).join(", ")
+            : "");
+        return {
           id: f.id,
           title: f.title,
-          duration: f.duration,
-          rating: f.rating,
-          description: f.description,
-          status: f.status,
-          age_rating: f.ageRating,
-          trailer: f.trailer,
-          thumbnail: f.thumbnail,
+          other_titles: Array.isArray(f.otherTitles) ? f.otherTitles : [],
+          category_ids: Array.isArray(f.categoryIds) ? f.categoryIds : [],
+          genre: computedGenre || null,
+          actors: Array.isArray(f.actors) ? f.actors : [],
+          directors: Array.isArray(f.directors) ? f.directors : [],
+          rating: Number(f.rating || 8.0),
+          release_date: f.releaseDate || null,
+          duration: Number(f.duration || 120),
+          age_rating: f.ageRating || "P",
+          trailer: f.trailer || null,
+          thumbnail: f.thumbnail || f.posterUrl || null,
+          poster_url: f.posterUrl || f.thumbnail || null,
+          backdrop_url: f.backdropUrl || f.posterUrl || null,
+          format: f.format || "2D Digital",
+          language: f.language || "Tiếng Anh - Phụ đề Tiếng Việt",
+          subtitles: f.subtitles || "Phụ đề Tiếng Việt",
+          description: f.description || "",
+          status: f.status || "Đang chiếu",
+        };
+      })
+    );
+
+    breakdown.combofoods = await upsertTable(
+      "combofoods",
+      (db.combofoods || []).map((cb) => ({
+        id: cb.id,
+        name: cb.name,
+        image: cb.image || null,
+        price: Number(cb.price || 0),
+        description: cb.description || null,
+        status: cb.status || "active",
+      }))
+    );
+
+    breakdown.promotions = await upsertTable(
+      "promotions",
+      (db.promotions || []).map((p) => ({
+        id: p.id,
+        code: p.code,
+        title: p.title || null,
+        description: p.description || null,
+        discount_percent: Number(p.discountPercent || 0),
+        max_discount: Number(p.maxDiscount || 0),
+        start_date: p.startDate || getTodayStr(0),
+        end_date: p.endDate || getTodayStr(30),
+        usage_limit: Number(p.usageLimit || 100),
+        used_count: Number(p.usedCount || 0),
+        status: p.status || "Đang hoạt động",
+        category: p.category || "Vé xem phim",
+        film_title: p.filmTitle || "Tất cả phim",
+        banner_url: p.bannerUrl || null,
+      }))
+    );
+
+    breakdown.showtimes = await upsertTable(
+      "showtimes",
+      (db.showtimes || [])
+        .filter((s) => validFilmIds.has(s.filmId) && validCinemaIds.has(s.cinemaId) && validRoomIds.has(s.roomId))
+        .map((s) => ({
+          id: s.id,
+          film_id: s.filmId,
+          cinema_id: s.cinemaId,
+          room_id: s.roomId,
+          date: s.date || getTodayStr(0),
+          start_time: s.startTime || "19:00",
+          end_time: s.endTime || null,
+          base_price: Number(s.basePrice || 85000),
+          total_seats: Number(s.totalSeats || 96),
+          seats_booked: Array.isArray(s.seatsBooked) ? s.seatsBooked : [],
+          status: s.status || "Đang hoạt động",
         }))
-      );
-    }
-    return { ok: true, count: db.films.length };
+    );
+
+    breakdown.comments = await upsertTable(
+      "comments",
+      (db.comments || [])
+        .filter((cm) => validUserIds.has(cm.userId) && validFilmIds.has(cm.filmId))
+        .map((cm) => ({
+          id: cm.id,
+          user_id: cm.userId,
+          user_name: cm.userName || null,
+          avatar: cm.avatar || null,
+          film_id: cm.filmId,
+          film_title: cm.filmTitle || null,
+          rate: Math.max(1, Math.min(5, Math.round(Number(cm.rate || 5)))),
+          content: cm.content || "",
+          verified_watch: Boolean(cm.verifiedWatch),
+          report: Boolean(cm.report),
+          reported_by: cm.reportedBy || null,
+          report_reason: cm.reportReason || null,
+          created_at: cm.createdAt || new Date().toISOString(),
+        }))
+    );
+
+    breakdown.orders = await upsertTable(
+      "orders",
+      (db.orders || []).map((o) => ({
+        id: o.id,
+        ticket_code: o.ticketCode,
+        user_id: validUserIds.has(o.userId) ? o.userId : null,
+        user_name: o.userName || null,
+        phone: o.phone || null,
+        email: o.email || null,
+        film_id: validFilmIds.has(o.filmId) ? o.filmId : null,
+        film_title: o.filmTitle || null,
+        poster_url: o.posterUrl || null,
+        cinema_id: validCinemaIds.has(o.cinemaId) ? o.cinemaId : null,
+        cinema_name: o.cinemaName || null,
+        room_name: o.roomName || null,
+        city: o.city || null,
+        showtime_id: validShowtimeIds.has(o.showtimeId) ? o.showtimeId : null,
+        showtime_date: o.showtimeDate || null,
+        showtime_time: o.showtimeTime || null,
+        seats: Array.isArray(o.seats) ? o.seats : [],
+        combo_foods: Array.isArray(o.comboFoods) ? o.comboFoods : [],
+        seat_subtotal: Number(o.seatSubtotal || 0),
+        combo_subtotal: Number(o.comboSubtotal || 0),
+        promotion_code: o.promotionCode || null,
+        discount_amount: Number(o.discountAmount || 0),
+        total_amount: Number(o.totalAmount || 0),
+        ticket_qr_url: o.ticketQrUrl || null,
+        payment_method: o.paymentMethod || "PayOS",
+        payment_status: o.paymentStatus || "paid",
+        order_status: o.orderStatus || "confirmed",
+        approved_by: o.approvedBy || null,
+        approved_at: o.approvedAt || null,
+        checked_in_by: o.checkedInBy || null,
+        checked_in_at: o.checkedInAt || null,
+        cancelled_by: o.cancelledBy || null,
+        cancelled_at: o.cancelledAt || null,
+        watched_at: o.watchedAt || null,
+        redeemed_at: o.redeemedAt || null,
+        created_at: o.createdAt || new Date().toISOString(),
+      }))
+    );
+
+    const totalCount = Object.values(breakdown).reduce((sum, n) => sum + Number(n || 0), 0);
+    return { ok: true, count: totalCount, breakdown };
   },
 
   async pullFromRemote() {
     requireAdminRole("tải dữ liệu từ Supabase");
     const client = getSupabaseClient();
     if (!client) {
-      throw new Error("Chưa cấu hình Supabase URL.");
+      throw new Error("Chưa cấu hình Supabase Project URL và Key.");
     }
-    const { data: films, error } = await client.from("films").select("*");
-    if (error) throw error;
-    if (films && films.length > 0) {
-      const db = getDb();
-      db.films = films.map((f) => ({
-        id: f.id,
-        title: f.title,
-        duration: f.duration || 120,
-        rating: f.rating || 8.0,
-        description: f.description || "",
-        status: f.status || "Đang chiếu",
-        ageRating: f.age_rating || "T13",
-        trailer: f.trailer || "",
-        thumbnail: f.thumbnail || "🎬",
+
+    const fetchTable = async (table) => {
+      const { data, error } = await client.from(table).select("*");
+      if (error) throw new Error(`Lỗi đọc bảng "${table}": ${error.message}`);
+      return Array.isArray(data) ? data : [];
+    };
+
+    const [
+      citiesRaw,
+      categoriesRaw,
+      usersRaw,
+      cinemasRaw,
+      roomsRaw,
+      filmsRaw,
+      combofoodsRaw,
+      promotionsRaw,
+      showtimesRaw,
+      commentsRaw,
+      ordersRaw,
+    ] = await Promise.all([
+      fetchTable("cities"),
+      fetchTable("categories"),
+      fetchTable("users"),
+      fetchTable("cinemas"),
+      fetchTable("rooms"),
+      fetchTable("films"),
+      fetchTable("combofoods"),
+      fetchTable("promotions"),
+      fetchTable("showtimes"),
+      fetchTable("comments"),
+      fetchTable("orders"),
+    ]);
+
+    const db = getDb();
+    const breakdown = {};
+
+    if (citiesRaw.length > 0) {
+      db.cities = citiesRaw.map((c) => ({ id: c.id, name: c.name }));
+      breakdown.cities = db.cities.length;
+    }
+    if (categoriesRaw.length > 0) {
+      db.categories = categoriesRaw.map((c) => ({ id: c.id, title: c.title }));
+      breakdown.categories = db.categories.length;
+    }
+    if (usersRaw.length > 0) {
+      db.users = usersRaw.map((u) => ({
+        id: u.id,
+        username: u.username || "",
+        fullName: u.full_name || u.username || "",
+        email: u.email,
+        password: u.password || "123",
+        phone: u.phone || "",
+        address: u.address || "",
+        avatar: u.avatar || "",
+        role: u.role === "member" ? "customer" : u.role || "customer",
+        status: u.status || "active",
+        point: Number(u.point || 0),
+        tier: u.tier || "Thành viên",
       }));
-      saveDb(db);
-      return { ok: true, filmsCount: films.length };
+      breakdown.users = db.users.length;
     }
-    return { ok: true, filmsCount: 0 };
+    if (cinemasRaw.length > 0) {
+      db.cinemas = cinemasRaw.map((c) => ({
+        id: c.id,
+        name: c.name,
+        address: c.address || "",
+        hotline: c.hotline || "",
+        amenities: Array.isArray(c.amenities) ? c.amenities : [],
+        status: c.status || "Hoạt động",
+        avatar: c.avatar || "",
+        banner: c.banner || "",
+        cityId: c.city_id || "",
+        description: c.description || "",
+      }));
+      breakdown.cinemas = db.cinemas.length;
+    }
+    if (roomsRaw.length > 0) {
+      db.rooms = roomsRaw.map((r) => ({
+        id: r.id,
+        cinemaId: r.cinema_id || "",
+        name: r.name,
+        seatLayout: Array.isArray(r.seat_layout) ? r.seat_layout : [],
+      }));
+      breakdown.rooms = db.rooms.length;
+    }
+    if (filmsRaw.length > 0) {
+      const catTitleMap = new Map((db.categories || []).map((c) => [c.id, c.title]));
+      db.films = filmsRaw.map((f) => {
+        const catIds = Array.isArray(f.category_ids) ? f.category_ids : [];
+        return {
+          id: f.id,
+          title: f.title,
+          otherTitles: Array.isArray(f.other_titles) ? f.other_titles : [],
+          categoryIds: catIds,
+          genre: f.genre || catIds.map((id) => catTitleMap.get(id)).filter(Boolean).join(", "),
+          actors: Array.isArray(f.actors) ? f.actors : [],
+          directors: Array.isArray(f.directors) ? f.directors : [],
+          rating: Number(f.rating || 8.0),
+          releaseDate: f.release_date || "",
+          duration: Number(f.duration || 120),
+          ageRating: f.age_rating || "P",
+          trailer: f.trailer || "",
+          thumbnail: f.thumbnail || f.poster_url || "",
+          posterUrl: f.poster_url || f.thumbnail || "",
+          backdropUrl: f.backdrop_url || f.poster_url || "",
+          format: f.format || "2D Digital",
+          language: f.language || "",
+          subtitles: f.subtitles || "",
+          description: f.description || "",
+          status: f.status || "Đang chiếu",
+        };
+      });
+      breakdown.films = db.films.length;
+    }
+    if (combofoodsRaw.length > 0) {
+      db.combofoods = combofoodsRaw.map((cb) => ({
+        id: cb.id,
+        name: cb.name,
+        image: cb.image || "",
+        price: Number(cb.price || 0),
+        description: cb.description || "",
+        status: cb.status || "active",
+      }));
+      breakdown.combofoods = db.combofoods.length;
+    }
+    if (promotionsRaw.length > 0) {
+      db.promotions = promotionsRaw.map((p) => ({
+        id: p.id,
+        code: p.code,
+        title: p.title || p.code,
+        description: p.description || "",
+        discountPercent: Number(p.discount_percent || 0),
+        maxDiscount: Number(p.max_discount || 0),
+        startDate: p.start_date || "",
+        endDate: p.end_date || "",
+        usageLimit: Number(p.usage_limit || 100),
+        usedCount: Number(p.used_count || 0),
+        status: p.status || "Đang hoạt động",
+        category: p.category || "Vé xem phim",
+        filmTitle: p.film_title || "Tất cả phim",
+        bannerUrl: p.banner_url || "",
+      }));
+      breakdown.promotions = db.promotions.length;
+    }
+    if (showtimesRaw.length > 0) {
+      db.showtimes = showtimesRaw.map((s) => ({
+        id: s.id,
+        filmId: s.film_id,
+        cinemaId: s.cinema_id,
+        roomId: s.room_id,
+        date: s.date || (typeof s.start_time === "string" && s.start_time.includes("T") ? s.start_time.slice(0, 10) : getTodayStr(0)),
+        startTime:
+          typeof s.start_time === "string" && s.start_time.includes("T")
+            ? s.start_time.slice(11, 16)
+            : s.start_time || "19:00",
+        basePrice: Number(s.base_price || 85000),
+        totalSeats: Number(s.total_seats || 96),
+        seatsBooked: Array.isArray(s.seats_booked) ? s.seats_booked : Array.isArray(s.seats) ? s.seats : [],
+        status: s.status || "Đang hoạt động",
+      }));
+      breakdown.showtimes = db.showtimes.length;
+    }
+    if (commentsRaw.length > 0) {
+      db.comments = commentsRaw.map((cm) => ({
+        id: cm.id,
+        userId: cm.user_id,
+        userName: cm.user_name || "Khán giả",
+        avatar: cm.avatar || "",
+        filmId: cm.film_id,
+        filmTitle: cm.film_title || "",
+        rate: Number(cm.rate || 5),
+        content: cm.content || "",
+        verifiedWatch: Boolean(cm.verified_watch),
+        report: Boolean(cm.report),
+        reportedBy: cm.reported_by || null,
+        reportReason: cm.report_reason || null,
+        createdAt: cm.created_at || new Date().toISOString(),
+      }));
+      breakdown.comments = db.comments.length;
+    }
+    if (ordersRaw.length > 0) {
+      db.orders = ordersRaw.map((o) => ({
+        id: o.id,
+        ticketCode: o.ticket_code,
+        userId: o.user_id,
+        userName: o.user_name || "",
+        phone: o.phone || "",
+        email: o.email || "",
+        filmId: o.film_id || "",
+        filmTitle: o.film_title || "",
+        posterUrl: o.poster_url || "",
+        cinemaId: o.cinema_id || "",
+        cinemaName: o.cinema_name || "",
+        roomName: o.room_name || "",
+        city: o.city || "",
+        showtimeId: o.showtime_id || "",
+        showtimeDate: o.showtime_date || "",
+        showtimeTime: o.showtime_time || "",
+        seats: Array.isArray(o.seats) ? o.seats : [],
+        comboFoods: Array.isArray(o.combo_foods) ? o.combo_foods : [],
+        seatSubtotal: Number(o.seat_subtotal || 0),
+        comboSubtotal: Number(o.combo_subtotal || 0),
+        promotionCode: o.promotion_code || null,
+        discountAmount: Number(o.discount_amount || 0),
+        totalAmount: Number(o.total_amount || 0),
+        ticketQrUrl: o.ticket_qr_url || "",
+        paymentMethod: o.payment_method || "PayOS",
+        paymentStatus: o.payment_status || "paid",
+        orderStatus: o.order_status || "confirmed",
+        approvedBy: o.approved_by || null,
+        approvedAt: o.approved_at || null,
+        checkedInBy: o.checked_in_by || null,
+        checkedInAt: o.checked_in_at || null,
+        cancelledBy: o.cancelled_by || null,
+        cancelledAt: o.cancelled_at || null,
+        watchedAt: o.watched_at || null,
+        redeemedAt: o.redeemed_at || null,
+        createdAt: o.created_at || new Date().toISOString(),
+      }));
+      breakdown.orders = db.orders.length;
+    }
+
+    saveDb(db);
+    const totalCount = Object.values(breakdown).reduce((sum, n) => sum + Number(n || 0), 0);
+    return { ok: true, count: totalCount, breakdown };
   },
 
   resetToInitialData() {

@@ -1,95 +1,247 @@
--- MOVIX CINEMAX - SUPABASE SEED DATA (DỮ LIỆU KHỞI TẠO)
--- Dữ liệu đầy đủ cho 11 bảng chuẩn theo tài liệu Đồ án 01
+-- =========================================================
+-- MOVIX CINEMAX - SUPABASE SEED DATA (11 BẢNG CHUẨN ĐẦY ĐỦ)
+-- Đồng bộ hoàn toàn với src/data/initialDbData.js
+-- =========================================================
 
--- 1. CITIES
+-- 1. CITIES (5 thành phố)
 INSERT INTO cities (id, name) VALUES
 ('city-1', 'TP. Hồ Chí Minh'),
 ('city-2', 'Hà Nội'),
 ('city-3', 'Đà Nẵng'),
-('city-4', 'Cần Thơ')
-ON CONFLICT (id) DO NOTHING;
+('city-4', 'Cần Thơ'),
+('city-5', 'Hải Phòng')
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;
 
--- 2. CATEGORIES
+-- 2. CATEGORIES (7 thể loại)
 INSERT INTO categories (id, title) VALUES
 ('cat-1', 'Hành động'),
 ('cat-2', 'Khoa học viễn tưởng'),
-('cat-3', 'Kinh dị'),
-('cat-4', 'Chính kịch'),
-('cat-5', 'Hoạt hình'),
-('cat-6', 'Hài')
-ON CONFLICT (id) DO NOTHING;
+('cat-3', 'Kinh dị & Bí ẩn'),
+('cat-4', 'Chính kịch & Tâm lý'),
+('cat-5', 'Hoạt hình & Anime'),
+('cat-6', 'Hài hước'),
+('cat-7', 'Gia đình & Tình cảm')
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title;
 
--- 3. CINEMAS
-INSERT INTO cinemas (id, name, address, avatar, description, city_id) VALUES
-('cin-1', 'CGV Vincom Center Bà Triệu', 'Tầng 6, Vincom Center, 191 Bà Triệu, Q. Hai Bà Trưng', '🏢', 'Cụm rạp hiện đại với phòng chiếu Gold Class và âm thanh Dolby 7.1 sống động.', 'city-2'),
-('cin-2', 'Lotte Cinema Landmark', 'Tầng 5 Keangnam Landmark 72, Phạm Hùng, Q. Nam Từ Liêm', '🏢', 'Rạp chiếu phim tiêu chuẩn Hàn Quốc, phòng chiếu Prestige sang trọng.', 'city-2'),
-('cin-3', 'Beta Cinema Quang Trung', '645 Quang Trung, Phường 11, Q. Gò Vấp', '🏢', 'Rạp chiếu trẻ trung, giá vé sinh viên, không gian check-in tuyệt đẹp.', 'city-1'),
-('cin-4', 'Galaxy Cinema Nguyễn Du', '116 Nguyễn Du, Phường Bến Thành, Quận 1', '🏢', 'Một trong những cụm rạp trung tâm sôi động nhất Sài Gòn.', 'city-1'),
-('cin-5', 'BHD Star Vincom Mega Mall Thảo Điền', 'Tầng 5 Vincom Thảo Điền, TP. Thủ Đức', '🏢', 'Trải nghiệm xem phim gia đình ấm cúng và chất lượng cao.', 'city-1')
-ON CONFLICT (id) DO NOTHING;
+-- 3. CINEMAS (10 cụm rạp)
+INSERT INTO cinemas (id, name, address, hotline, amenities, status, avatar, banner, city_id, description) VALUES
+('cin-1', 'CGV Vincom Center Bà Triệu', '191 Bà Triệu, Q. Hai Bà Trưng, Hà Nội', '1900 6017', '["IMAX Laser", "Gold Class", "Dolby Atmos", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-2', 'Cụm rạp hiện đại với phòng chiếu Gold Class sang trọng và âm thanh vòm Dolby Atmos 7.1 đỉnh cao.'),
+('cin-2', 'Lotte Cinema Landmark 72', 'Tầng 5 Keangnam Landmark 72, Nam Từ Liêm, Hà Nội', '1900 5454 36', '["Gold Class", "Dolby Atmos", "Sweetbox", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-2', 'Rạp chiếu chuẩn quốc tế với phòng chiếu Prestige, ghế da ngả 180 độ và quầy lounge phục vụ tận nơi.'),
+('cin-3', 'Beta Cinema Quang Trung', '645 Quang Trung, P.11, Q. Gò Vấp, TP. Hồ Chí Minh', '1900 638 362', '["Starium", "Dolby Atmos", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80', 'city-1', 'Rạp chiếu phong cách trẻ trung năng động, thiết kế nghệ thuật rực rỡ, giá vé cực kỳ ưu đãi cho HSSV.'),
+('cin-4', 'Galaxy Cinema Nguyễn Du', '116 Nguyễn Du, P. Bến Thành, Quận 1, TP. Hồ Chí Minh', '1900 2224', '["IMAX Laser", "Starium", "Dolby Atmos", "Sweetbox"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-1', 'Địa điểm quen thuộc tại trung tâm Sài Gòn, nhiều suất chiếu muộn và màn chiếu siêu sáng Starium.'),
+('cin-5', 'BHD Star Vincom Thảo Điền', 'Tầng 5 Vincom Mega Mall Thảo Điền, TP. Thủ Đức, TP. Hồ Chí Minh', '1900 2099', '["Gold Class", "Dolby Atmos", "Sweetbox", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-1', 'Không gian sang trọng chuẩn First Class, ghế bọc nhung êm ái và sảnh chờ tách biệt đẳng cấp.'),
+('cin-6', 'CGV Vincom Plaza Đà Nẵng', 'Tầng 4 Vincom Plaza, 910A Ngô Quyền, Sơn Trà, Đà Nẵng', '1900 6017', '["4DX", "Sweetbox", "Dolby Atmos", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80', 'city-3', 'Cụm rạp lớn nhất miền Trung với phòng chiếu Sweetbox lãng mạn và màn chiếu cong hiện đại bậc nhất.'),
+('cin-7', 'Lotte Cinema Ninh Kiều Cần Thơ', 'Tầng 3 Lotte Mart Cần Thơ, 84 Mậu Thân, An Hòa, Cần Thơ', '1900 5454 36', '["Dolby Atmos", "Sweetbox", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-4', 'Rạp chiếu quốc tế lớn nhất Tây Đô với không gian rộng rãi, trang thiết bị nhập khẩu từ Hàn Quốc.'),
+('cin-8', 'CGV Vincom Plaza Imperia Hải Phòng', 'Tầng 4 Vincom Plaza Imperia, Khu đô thị Vinhomes Imperia, Hồng Bàng, Hải Phòng', '1900 6017', '["Dolby Atmos", "Sweetbox", "Gold Class", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80', 'city-5', 'Cụm rạp hiện đại bậc nhất thành phố Cảng với hệ thống âm thanh vòm Dolby Atmos và ghế đôi Sweetbox.'),
+('cin-9', 'Beta Cinema Thanh Xuân', 'Tầng hầm B1 Golden West, Số 2 Lê Văn Thiêm, Thanh Xuân, Hà Nội', '1900 638 362', '["Dolby Atmos", "Starium", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', 'city-2', 'Điểm hẹn điện ảnh trẻ trung khu vực Thanh Xuân với giá vé HSSV siêu mềm, bắp rang thơm ngon.'),
+('cin-10', 'Lotte Cinema Hải Châu', 'Tầng 5 Lotte Mart Đà Nẵng, 06 Nại Nam, Hòa Cường Bắc, Hải Châu, Đà Nẵng', '1900 5454 36', '["4DX", "Dolby Atmos", "Bãi đỗ xe"]'::jsonb, 'Hoạt động', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?auto=format&fit=crop&w=1200&q=80', 'city-3', 'Rạp chiếu trung tâm quận Hải Châu với nhiều khung giờ linh hoạt từ sáng sớm tới đêm muộn.')
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  address = EXCLUDED.address,
+  hotline = EXCLUDED.hotline,
+  amenities = EXCLUDED.amenities,
+  status = EXCLUDED.status,
+  avatar = EXCLUDED.avatar,
+  banner = EXCLUDED.banner,
+  city_id = EXCLUDED.city_id,
+  description = EXCLUDED.description;
 
--- 4. ROOMS
+-- 4. ROOMS (15 phòng chiếu)
 INSERT INTO rooms (id, cinema_id, name, seat_layout) VALUES
-('room-1', 'cin-1', 'Phòng 1 (Standard 2D)', '[{"row": "A", "count": 12}, {"row": "B", "count": 12}, {"row": "C", "count": 12}, {"row": "D", "count": 12}, {"row": "E", "count": 12}, {"row": "F", "count": 12}, {"row": "G", "count": 12}, {"row": "H", "count": 12, "vip": true}, {"row": "I", "count": 12, "vip": true}]'::jsonb),
-('room-2', 'cin-1', 'Phòng 2 (IMAX Laser)', '[{"row": "A", "count": 14}, {"row": "B", "count": 14}, {"row": "C", "count": 14}, {"row": "D", "count": 14}, {"row": "E", "count": 14}, {"row": "F", "count": 14}, {"row": "G", "count": 14, "vip": true}, {"row": "H", "count": 14, "vip": true}]'::jsonb),
-('room-3', 'cin-2', 'Phòng 1 (Gold Class)', '[{"row": "A", "count": 10}, {"row": "B", "count": 10}, {"row": "C", "count": 10}, {"row": "D", "count": 10}, {"row": "E", "count": 10, "vip": true}]'::jsonb),
-('room-4', 'cin-3', 'Phòng 1 (Standard)', '[{"row": "A", "count": 12}, {"row": "B", "count": 12}, {"row": "C", "count": 12}, {"row": "D", "count": 12}, {"row": "E", "count": 12}, {"row": "F", "count": 12}, {"row": "G", "count": 12}, {"row": "H", "count": 12, "vip": true}]'::jsonb)
-ON CONFLICT (id) DO NOTHING;
+('room-1', 'cin-1', 'Phòng 1 (Standard 2D)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12},{"row":"G","count":12},{"row":"H","count":12,"vip":true},{"row":"I","count":12,"vip":true}]'::jsonb),
+('room-2', 'cin-1', 'Phòng 2 (IMAX Laser)', '[{"row":"A","count":14},{"row":"B","count":14},{"row":"C","count":14},{"row":"D","count":14},{"row":"E","count":14},{"row":"F","count":14},{"row":"G","count":14,"vip":true},{"row":"H","count":14,"vip":true}]'::jsonb),
+('room-3', 'cin-2', 'Phòng 1 (Gold Class VIP)', '[{"row":"A","count":10},{"row":"B","count":10},{"row":"C","count":10},{"row":"D","count":10},{"row":"E","count":10,"vip":true}]'::jsonb),
+('room-4', 'cin-3', 'Phòng 1 (Standard)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12},{"row":"G","count":12},{"row":"H","count":12,"vip":true}]'::jsonb),
+('room-5', 'cin-4', 'Phòng 1 (Dolby Atmos)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12},{"row":"G","count":12,"vip":true},{"row":"H","count":12,"vip":true}]'::jsonb),
+('room-6', 'cin-6', 'Phòng 1 (ScreenX 270°)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12,"vip":true},{"row":"G","count":12,"vip":true}]'::jsonb),
+('room-5a', 'cin-5', 'Phòng 1 (First Class VIP)', '[{"row":"A","count":10},{"row":"B","count":10},{"row":"C","count":10},{"row":"D","count":10,"vip":true},{"row":"E","count":10,"vip":true}]'::jsonb),
+('room-7', 'cin-7', 'Phòng 1 (Standard 2D Laser)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12,"vip":true},{"row":"G","count":12,"vip":true}]'::jsonb),
+('room-4b', 'cin-3', 'Phòng 2 (Starium 2D)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12,"vip":true},{"row":"G","count":12,"vip":true}]'::jsonb),
+('room-5b', 'cin-4', 'Phòng 2 (IMAX Laser)', '[{"row":"A","count":14},{"row":"B","count":14},{"row":"C","count":14},{"row":"D","count":14},{"row":"E","count":14},{"row":"F","count":14},{"row":"G","count":14,"vip":true},{"row":"H","count":14,"vip":true}]'::jsonb),
+('room-6b', 'cin-6', 'Phòng 2 (Standard 2D)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12,"vip":true},{"row":"G","count":12,"vip":true}]'::jsonb),
+('room-8', 'cin-8', 'Phòng 1 (Dolby Atmos 2D)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12},{"row":"G","count":12,"vip":true},{"row":"H","count":12,"vip":true}]'::jsonb),
+('room-8b', 'cin-8', 'Phòng 2 (Sweetbox & VIP)', '[{"row":"A","count":10},{"row":"B","count":10},{"row":"C","count":10},{"row":"D","count":10},{"row":"E","count":10,"vip":true},{"row":"F","count":10,"vip":true}]'::jsonb),
+('room-9', 'cin-9', 'Phòng 1 (Beta Youth 2D)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12},{"row":"G","count":12,"vip":true},{"row":"H","count":12,"vip":true}]'::jsonb),
+('room-10', 'cin-10', 'Phòng 1 (4DX & Dolby)', '[{"row":"A","count":12},{"row":"B","count":12},{"row":"C","count":12},{"row":"D","count":12},{"row":"E","count":12},{"row":"F","count":12,"vip":true},{"row":"G","count":12,"vip":true}]'::jsonb)
+ON CONFLICT (id) DO UPDATE SET
+  cinema_id = EXCLUDED.cinema_id,
+  name = EXCLUDED.name,
+  seat_layout = EXCLUDED.seat_layout;
 
--- 5. FILMS
-INSERT INTO films (id, title, other_titles, category_ids, actors, directors, rating, release_date, duration, age_rating, trailer, thumbnail, language, subtitles, description, status) VALUES
-('film-1', 'Avatar: The Way of Water', '["Avatar 2", "Dòng Chảy Của Nước"]'::jsonb, '["cat-2", "cat-1"]'::jsonb, '["Sam Worthington", "Zoe Saldana", "Sigourney Weaver"]'::jsonb, '["James Cameron"]'::jsonb, 8.6, '2026-09-10', 192, 'T13', 'https://www.youtube.com/embed/d9MyW72ELq0', '🌊', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Jake Sully và Neytiri đã lập gia đình và làm mọi cách để gắn kết bên nhau. Tuy nhiên, họ phải rời khỏi ngôi nhà của mình và khám phá các vùng đất khác nhau trên hành tinh Pandora khi một mối đe dọa cổ xưa xuất hiện.', 'Đang chiếu'),
-('film-2', 'Black Panther: Wakanda Forever', '["Chiến Binh Báo Đen 2"]'::jsonb, '["cat-1", "cat-2"]'::jsonb, '["Letitia Wright", "Lupita Nyong''o", "Danai Gurira"]'::jsonb, '["Ryan Coogler"]'::jsonb, 9.1, '2026-09-12', 161, 'T13', 'https://www.youtube.com/embed/_Z3QKfv30tU', '🐆', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Nữ hoàng Ramonda, Shuri, M''Baku, Okoye và Dora Milaje chiến đấu để bảo vệ quốc gia của họ khỏi sự can thiệp của các cường quốc thế giới sau cái chết của Vua T''Challa.', 'Đang chiếu'),
-('film-3', 'Top Gun: Maverick', '["Phi Công Siêu Đẳng"]'::jsonb, '["cat-1", "cat-4"]'::jsonb, '["Tom Cruise", "Miles Teller", "Jennifer Connelly"]'::jsonb, '["Joseph Kosinski"]'::jsonb, 8.8, '2026-09-08', 130, 'T13', 'https://www.youtube.com/embed/giXco2nxYKg', '✈️', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Sau hơn ba mươi năm phục vụ với tư cách là một trong những phi công hàng đầu của Hải quân, Pete "Maverick" Mitchell đang ở nơi anh thuộc về, thúc đẩy bản thân với tư cách là một phi công dũng cảm.', 'Đang chiếu'),
-('film-4', 'The Menu', '["Thực Đơn Bí Ẩn"]'::jsonb, '["cat-3", "cat-6"]'::jsonb, '["Ralph Fiennes", "Anya Taylor-Joy", "Nicholas Hoult"]'::jsonb, '["Mark Mylod"]'::jsonb, 7.9, '2026-09-14', 107, 'T18', 'https://www.youtube.com/embed/C_uTkUGcHv4', '🍽️', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Một cặp đôi trẻ du hành đến một hòn đảo xa xôi để dùng bữa tại một nhà hàng độc quyền, nơi đầu bếp đã chuẩn bị một thực đơn xa hoa kèm theo một số bất ngờ gây sốc.', 'Đang chiếu'),
-('film-5', 'Spider-Man: No Way Home', '["Người Nhện Không Còn Nhà"]'::jsonb, '["cat-1", "cat-2"]'::jsonb, '["Tom Holland", "Zendaya", "Benedict Cumberbatch"]'::jsonb, '["Jon Watts"]'::jsonb, 9.0, '2026-09-22', 148, 'T13', 'https://www.youtube.com/embed/JfVOs4VSpmA', '🕷️', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Với danh tính của Người Nhện bị tiết lộ, Peter nhờ Doctor Strange giúp đỡ. Khi một câu thần chú bị sai lầm, những kẻ thù nguy hiểm từ các thế giới khác bắt đầu xuất hiện.', 'Sắp chiếu'),
-('film-6', 'Puss in Boots: The Last Wish', '["Mèo Đi Hia: Điều Ước Cuối Cùng"]'::jsonb, '["cat-5", "cat-6"]'::jsonb, '["Antonio Banderas", "Salma Hayek", "Harvey Guillén"]'::jsonb, '["Joel Crawford"]'::jsonb, 8.7, '2026-09-15', 102, 'P', 'https://www.youtube.com/embed/RqrXhwS33yc', '🐱', 'Tiếng Anh', 'Lồng tiếng & Phụ đề', 'Puss in Boots phát hiện ra rằng niềm đam mê phiêu lưu của mình đã cướp đi 8 trong số 9 mạng sống của anh. Anh bắt đầu một hành trình hoành tráng để tìm Điều ước Cuối cùng.', 'Đang chiếu')
-ON CONFLICT (id) DO NOTHING;
+-- 5. FILMS (18 phim đầy đủ)
+INSERT INTO films (id, title, other_titles, category_ids, genre, actors, directors, rating, release_date, duration, age_rating, trailer, thumbnail, poster_url, backdrop_url, format, language, subtitles, description, status) VALUES
+('film-1', 'Avatar: The Way of Water', '["Avatar 2", "Dòng Chảy Của Nước"]'::jsonb, '["cat-2", "cat-1"]'::jsonb, 'Khoa học viễn tưởng, Hành động', '["Sam Worthington", "Zoe Saldana", "Sigourney Weaver"]'::jsonb, '["James Cameron"]'::jsonb, 8.8, '2026-08-20', 192, 'T13', 'https://www.youtube.com/embed/d9MyW72ELq0', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80', '3D, IMAX Laser, 2D', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Jake Sully và Neytiri cùng các con khám phá các rạn san hô kỳ vĩ trên Pandora và chiến đấu quả cảm để bảo vệ gia đình trước cuộc xâm lăng của loài người.', 'Đang chiếu'),
+('film-2', 'Dune: Part Two', '["Hành Tinh Cát: Phần Hai"]'::jsonb, '["cat-2", "cat-1", "cat-4"]'::jsonb, 'Khoa học viễn tưởng, Hành động, Chính kịch & Tâm lý', '["Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Austin Butler"]'::jsonb, '["Denis Villeneuve"]'::jsonb, 9.1, '2026-08-25', 166, 'T16', 'https://www.youtube.com/embed/Way9Dexny3w', 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1200&q=80', 'IMAX Laser, 2D Digital', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Paul Atreides hợp lực cùng Chani và tộc người Fremen thực hiện cuộc trả thù chống lại những kẻ đã hủy diệt gia tộc mình, quyết định vận mệnh của toàn vũ trụ.', 'Đang chiếu'),
+('film-3', 'Deadpool & Wolverine', '["Deadpool Và Wolverine"]'::jsonb, '["cat-1", "cat-6", "cat-2"]'::jsonb, 'Hành động, Hài hước, Khoa học viễn tưởng', '["Ryan Reynolds", "Hugh Jackman", "Emma Corrin"]'::jsonb, '["Shawn Levy"]'::jsonb, 8.9, '2026-08-15', 128, 'T18', 'https://www.youtube.com/embed/73_1biulkYk', 'https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=1200&q=80', '2D, IMAX 3D, 4DX', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Deadpool buộc phải tái xuất giang hồ và tìm kiếm sự hỗ trợ từ một Wolverine đang suy sụp để bảo vệ dòng thời gian và vũ trụ của mình.', 'Đang chiếu'),
+('film-4', 'Spider-Man: Across the Spider-Verse', '["Người Nhện: Du Hành Vũ Trụ Nhện"]'::jsonb, '["cat-5", "cat-1", "cat-2"]'::jsonb, 'Hoạt hình & Anime, Hành động, Khoa học viễn tưởng', '["Shameik Moore", "Hailee Steinfeld", "Oscar Isaac"]'::jsonb, '["Joaquim Dos Santos", "Kemp Powers"]'::jsonb, 9.2, '2026-09-01', 140, 'P', 'https://www.youtube.com/embed/cqGjhVJWtEg', 'https://images.unsplash.com/photo-1635805737707-575885ab0820?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1635805737707-575885ab0820?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 2D Phụ đề', 'Tiếng Anh / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Miles Morales phóng qua đa vũ trụ, chạm trán với một Quân đoàn Người Nhện chịu trách nhiệm bảo vệ sự tồn vong của các thực tại song song.', 'Đang chiếu'),
+('film-5', 'Lật Mặt 7: Một Điều Ước', '["Face Off 7: One Wish"]'::jsonb, '["cat-7", "cat-4", "cat-6"]'::jsonb, 'Gia đình & Tình cảm, Chính kịch & Tâm lý, Hài hước', '["Thanh Hiền", "Trương Minh Cường", "Đinh Y Nhung", "Quách Ngọc Tuyên"]'::jsonb, '["Lý Hải"]'::jsonb, 9.3, '2026-08-10', 138, 'P', 'https://www.youtube.com/embed/yV4J46r93j8', 'https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80', '2D Digital', 'Tiếng Việt', 'Phụ đề Tiếng Anh', 'Bộ phim cảm động về tình mẫu tử thiêng liêng của bà Hai và năm người con, chạm đến trái tim của hàng triệu khán giả Việt với thông điệp sum vầy gia đình.', 'Đang chiếu'),
+('film-6', 'Mai (Trấn Thành)', '["Mai - A Story of Love & Healing"]'::jsonb, '["cat-4", "cat-7"]'::jsonb, 'Chính kịch & Tâm lý, Gia đình & Tình cảm', '["Phương Anh Đào", "Tuấn Trần", "Hồng Đào", "Trấn Thành"]'::jsonb, '["Trấn Thành"]'::jsonb, 9.0, '2026-08-05', 131, 'T18', 'https://www.youtube.com/embed/3aGZk_sE3bA', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1200&q=80', '2D Digital', 'Tiếng Việt', 'Phụ đề Tiếng Anh', 'Câu chuyện tình yêu đầy trắc trở giữa Mai - một phụ nữ làm nghề massage trị liệu chịu nhiều định kiến, và Dương - chàng nhạc công lãng tử trẻ tuổi.', 'Đang chiếu'),
+('film-7', 'Oppenheimer', '["Cha Đẻ Bom Nguyên Tử"]'::jsonb, '["cat-4", "cat-1"]'::jsonb, 'Chính kịch & Tâm lý, Hành động', '["Cillian Murphy", "Emily Blunt", "Matt Damon", "Robert Downey Jr."]'::jsonb, '["Christopher Nolan"]'::jsonb, 9.3, '2026-08-01', 180, 'T18', 'https://www.youtube.com/embed/uYPbbksJxIg', 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80', 'IMAX Laser, 2D Digital', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Thiên sử thi về nhà vật lý học lý thuyết J. Robert Oppenheimer, người lãnh đạo dự án Manhattan chế tạo vũ khí hạt nhân làm thay đổi lịch sử nhân loại.', 'Đang chiếu'),
+('film-8', 'Inside Out 2', '["Những Mảnh Ghép Cảm Xúc 2"]'::jsonb, '["cat-5", "cat-6", "cat-7"]'::jsonb, 'Hoạt hình & Anime, Hài hước, Gia đình & Tình cảm', '["Amy Poehler", "Maya Hawke", "Kensington Tallman"]'::jsonb, '["Kelsey Mann"]'::jsonb, 8.9, '2026-09-02', 96, 'P', 'https://www.youtube.com/embed/LEjhY15eCx0', 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 3D', 'Tiếng Anh / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Bộ chỉ huy tâm trí của cô bé Riley bỗng xáo trộn dữ dội khi bước vào tuổi dậy thì với sự xuất hiện bất ngờ của những cảm xúc mới.', 'Đang chiếu'),
+('film-9', 'Godzilla x Kong: The New Empire', '["Godzilla Và Kong: Đế Chế Mới"]'::jsonb, '["cat-1", "cat-2"]'::jsonb, 'Hành động, Khoa học viễn tưởng', '["Rebecca Hall", "Brian Tyree Henry", "Dan Stevens"]'::jsonb, '["Adam Wingard"]'::jsonb, 8.5, '2026-09-15', 115, 'T13', 'https://www.youtube.com/embed/lV1OOlGwExM', 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80', '3D, IMAX, 4DX', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Hai đại quái thú huyền thoại Godzilla và Kong phải gạt bỏ hiềm khích để cùng hợp lực chống lại một mối đe dọa khổng lồ ẩn sâu trong Trái Đất Rỗng.', 'Sắp chiếu'),
+('film-10', 'Exhuma: Quật Mộ Trùng Ma', '["Quật Mộ Trùng Ma - Bí Ẩn Mộ Cổ"]'::jsonb, '["cat-3", "cat-4"]'::jsonb, 'Kinh dị & Bí ẩn, Chính kịch & Tâm lý', '["Choi Min-sik", "Kim Go-eun", "Lee Do-hyun", "Yoo Hae-jin"]'::jsonb, '["Jang Jae-hyun"]'::jsonb, 8.7, '2026-09-18', 134, 'T18', 'https://www.youtube.com/embed/wXU3q8d1b1k', 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=1200&q=80', '2D Digital', 'Tiếng Hàn', 'Phụ đề Tiếng Việt', 'Bộ đôi pháp sư và thầy phong thủy nhận lời khai quật một ngôi mộ cổ kỳ quái trên đỉnh núi hoang vu, vô tình giải thoát một thế lực ma quỷ tàn độc.', 'Sắp chiếu'),
+('film-11', 'Detective Conan: The Million-dollar Pentagram', '["Thám Tử Lừng Danh Conan: Ngôi Sao 5 Cánh 1 Triệu Đô"]'::jsonb, '["cat-5", "cat-1", "cat-3"]'::jsonb, 'Hoạt hình & Anime, Hành động, Kinh dị & Bí ẩn', '["Minami Takayama", "Wakana Yamazaki", "Rikiya Koyama"]'::jsonb, '["Chika Nagaoka"]'::jsonb, 9.0, '2026-09-22', 110, 'P', 'https://www.youtube.com/embed/8vB1C9Xf0-g', 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 2D Phụ đề', 'Tiếng Nhật / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Cuộc đối đầu kịch tính giữa Siêu đạo chích Kid và Kiếm sĩ Hattori Heiji tại Hakodate xoay quanh thanh kiếm Nhật cổ cất giấu kho báu triệu đô thời Edo.', 'Sắp chiếu'),
+('film-12', 'The Wild Robot', '["Robot Hoang Dã"]'::jsonb, '["cat-5", "cat-7", "cat-2"]'::jsonb, 'Hoạt hình & Anime, Gia đình & Tình cảm, Khoa học viễn tưởng', '["Lupita Nyong''o", "Pedro Pascal", "Kit Connor", "Bill Nighy"]'::jsonb, '["Chris Sanders"]'::jsonb, 9.4, '2026-09-25', 102, 'P', 'https://www.youtube.com/embed/67vbA5ZJdKQ', 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 3D', 'Tiếng Anh / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Tác phẩm hoạt hình cảm động nhất năm của DreamWorks kể về robot Roz bị đắm tàu dạt vào hòn đảo hoang, học cách hòa nhập và nuôi nấng một chú ngỗng non côi cút.', 'Sắp chiếu'),
+('film-13', 'A Quiet Place: Day One', '["Vùng Đất Câm Lặng: Ngày Một", "Vùng Đất Câm Lặng"]'::jsonb, '["cat-3", "cat-2", "cat-1"]'::jsonb, 'Kinh dị & Bí ẩn, Khoa học viễn tưởng, Hành động', '["Lupita Nyong''o", "Joseph Quinn", "Djimon Hounsou", "Alex Wolff"]'::jsonb, '["Michael Sarnoski"]'::jsonb, 8.6, '2026-08-28', 99, 'T16', 'https://www.youtube.com/embed/YPY7J-flzE8', 'https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1200&q=80', '2D Digital, IMAX, Dolby Atmos', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Phần tiền truyện kịch tính đưa khán giả trở lại ngày đầu tiên thành phố New York rơi vào thảm họa sinh vật ngoài hành tinh săn mồi bằng âm thanh.', 'Đang chiếu'),
+('film-14', 'Kung Fu Panda 4', '["Gấu Trúc Kung Fu 4", "Kung Fu Panda"]'::jsonb, '["cat-5", "cat-6", "cat-1"]'::jsonb, 'Hoạt hình & Anime, Hài hước, Hành động', '["Jack Black", "Awkwafina", "Viola Davis", "Dustin Hoffman"]'::jsonb, '["Mike Mitchell"]'::jsonb, 8.7, '2026-08-22', 94, 'P', 'https://www.youtube.com/embed/_inKs4eeHiI', 'https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1516934024742-b461fba47600?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 2D Phụ đề, 3D', 'Tiếng Anh / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Thần Long Đại Hiệp Po bước vào hành trình mới tìm kiếm người kế vị tại Thung lũng Bình Yên và đối đầu phù thủy tắc kè hoa đầy mưu mô.', 'Đang chiếu'),
+('film-15', 'Interstellar (IMAX Re-release)', '["Hố Đen Tử Thần", "Interstellar"]'::jsonb, '["cat-2", "cat-4"]'::jsonb, 'Khoa học viễn tưởng, Chính kịch & Tâm lý', '["Matthew McConaughey", "Anne Hathaway", "Jessica Chastain", "Michael Caine"]'::jsonb, '["Christopher Nolan"]'::jsonb, 9.5, '2026-08-18', 169, 'T13', 'https://www.youtube.com/embed/zSWdZVtXT7E', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1444703686981-a3abbc4d4fe3?auto=format&fit=crop&w=1200&q=80', 'IMAX Laser, 2D Digital', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Kiệt tác du hành không gian của đạo diễn Christopher Nolan trở lại màn ảnh rộng IMAX: nhóm phi hành gia vượt qua lỗ sâu vũ trụ tìm hành tinh mới cho nhân loại.', 'Đang chiếu'),
+('film-16', 'Ma Da', '["Ma Da: Truyền Thuyết Sông Nước"]'::jsonb, '["cat-3", "cat-4"]'::jsonb, 'Kinh dị & Bí ẩn, Chính kịch & Tâm lý', '["Việt Hương", "Trung Dân", "Dạ Chúc", "Thành Lộc"]'::jsonb, '["Nguyễn Hữu Hoàng"]'::jsonb, 8.2, '2026-08-29', 95, 'T18', 'https://www.youtube.com/embed/yV4J46r93j8', 'https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80', '2D Digital', 'Tiếng Việt', 'Phụ đề Tiếng Anh', 'Phim kinh dị dân gian miền Tây xoay quanh bà Lệ làm nghề vớt xác trên sông, phải đối mặt lời nguyền Ma Da rùng rợn để cứu đứa con gái bé bỏng.', 'Đang chiếu'),
+('film-17', 'Transformers One', '["Transformers Một", "Nguồn Gốc Cybertron"]'::jsonb, '["cat-5", "cat-1", "cat-2"]'::jsonb, 'Hoạt hình & Anime, Hành động, Khoa học viễn tưởng', '["Chris Hemsworth", "Brian Tyree Henry", "Scarlett Johansson", "Keegan-Michael Key"]'::jsonb, '["Josh Cooley"]'::jsonb, 8.8, '2026-09-27', 104, 'P', 'https://www.youtube.com/embed/u2NuUWuwNJ4', 'https://images.unsplash.com/photo-1535016120720-40c646be5580?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1535016120720-40c646be5580?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1200&q=80', '2D Lồng tiếng, 3D, IMAX', 'Tiếng Anh / Lồng tiếng Việt', 'Phụ đề Tiếng Việt', 'Câu chuyện chưa từng kể về thời trẻ của Optimus Prime và Megatron khi cả hai vẫn là những người anh em sát cánh trên hành tinh Cybertron.', 'Sắp chiếu'),
+('film-18', 'Venom: The Last Dance', '["Venom 3", "Venom: Kèo Cuối"]'::jsonb, '["cat-1", "cat-2", "cat-6"]'::jsonb, 'Hành động, Khoa học viễn tưởng, Hài hước', '["Tom Hardy", "Chiwetel Ejiofor", "Juno Temple", "Rhys Ifans"]'::jsonb, '["Kelly Marcel"]'::jsonb, 8.4, '2026-10-02', 109, 'T16', 'https://www.youtube.com/embed/__2bjWbetsA', 'https://images.unsplash.com/photo-1500462918059-b1a0cb512f1d?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1500462918059-b1a0cb512f1d?auto=format&fit=crop&w=600&q=80', 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80', '2D, IMAX 3D, 4DX', 'Tiếng Anh', 'Phụ đề Tiếng Việt', 'Eddie Brock và Venom bước vào cuộc chạy trốn sinh tử cuối cùng khi bị cả lực lượng quân đội lẫn thế lực symbiote hùng mạnh ngoài vũ trụ truy sát.', 'Sắp chiếu')
+ON CONFLICT (id) DO UPDATE SET
+  title = EXCLUDED.title,
+  other_titles = EXCLUDED.other_titles,
+  category_ids = EXCLUDED.category_ids,
+  genre = EXCLUDED.genre,
+  actors = EXCLUDED.actors,
+  directors = EXCLUDED.directors,
+  rating = EXCLUDED.rating,
+  release_date = EXCLUDED.release_date,
+  duration = EXCLUDED.duration,
+  age_rating = EXCLUDED.age_rating,
+  trailer = EXCLUDED.trailer,
+  thumbnail = EXCLUDED.thumbnail,
+  poster_url = EXCLUDED.poster_url,
+  backdrop_url = EXCLUDED.backdrop_url,
+  format = EXCLUDED.format,
+  language = EXCLUDED.language,
+  subtitles = EXCLUDED.subtitles,
+  description = EXCLUDED.description,
+  status = EXCLUDED.status;
 
--- 6. USERS
-INSERT INTO users (id, username, full_name, email, password, phone, address, avatar, role) VALUES
-('usr-admin', 'admin', 'Quản Trị Viên Movix', 'admin@movix.vn', 'admin123', '0912345678', 'Hà Nội', '👨‍💼', 'admin'),
-('usr-1', 'thangnguyen', 'Nguyễn Toàn Thắng', 'thangnguyen13725@gmail.com', '123456', '0987654321', 'TP. Hồ Chí Minh', '🧑‍💻', 'member'),
-('usr-2', 'mahiru', 'Mahiru Shiina', 'mahiru@movix.vn', '123456', '0901112233', 'TP. Hồ Chí Minh', '🌸', 'member'),
-('usr-3', 'minhanh', 'Trần Minh Anh', 'minhanh@gmail.com', '123456', '0933445566', 'Đà Nẵng', '👩', 'member')
-ON CONFLICT (id) DO NOTHING;
+-- 6. USERS (10 tài khoản mẫu Movix)
+INSERT INTO users (id, username, full_name, email, password, phone, address, role, status, point, tier) VALUES
+('usr-admin-01', 'admin', 'Quản trị viên Movix', 'admin@movix.vn', '123', '0988888888', 'Hà Nội', 'admin', 'active', 9999, 'Quản trị viên'),
+('usr-1', 'thangnguyen', 'Nguyễn Toàn Thắng', 'thangnguyen13725@gmail.com', '123', '0987654321', 'TP. Hồ Chí Minh', 'customer', 'active', 450, 'Thành viên'),
+('usr-2', 'thaole', 'Lê Phương Thảo', 'thaole@gmail.com', '123', '0901112233', 'TP. Hồ Chí Minh', 'customer', 'active', 220, 'Thành viên'),
+('usr-3', 'minhanh', 'Trần Minh Anh', 'minhanh@gmail.com', '123', '0933445566', 'Đà Nẵng', 'customer', 'active', 80, 'Thành viên'),
+('usr-staff-01', 'nhanvien', 'Nguyễn Văn Nhân Viên', 'nhanvien@movix.vn', '123', '0911223344', 'Hà Nội', 'employee', 'active', 100, 'Nhân viên'),
+('usr-locked-01', 'taikhoankhoa', 'Tài Khoản Bị Khóa', 'khoa@movix.vn', '123', '0999888777', 'TP. Hồ Chí Minh', 'customer', 'Tạm khóa', 0, 'Thành viên'),
+('usr-4', 'nampham', 'Phạm Hoàng Nam', 'nampham@gmail.com', '123', '0912345678', 'Hà Nội', 'customer', 'active', 360, 'Thành viên'),
+('usr-5', 'linhdo', 'Đỗ Khánh Linh', 'linhdo@gmail.com', '123', '0977889900', 'TP. Hồ Chí Minh', 'customer', 'active', 510, 'Thành viên'),
+('usr-6', 'haivu', 'Vũ Đức Hải', 'haivu@gmail.com', '123', '0966554433', 'Hải Phòng', 'customer', 'active', 150, 'Thành viên'),
+('usr-staff-02', 'nhanvien2', 'Trần Thị Thu Hà', 'thuha@movix.vn', '123', '0922334455', 'TP. Hồ Chí Minh', 'employee', 'active', 120, 'Nhân viên')
+ON CONFLICT (id) DO UPDATE SET
+  username = EXCLUDED.username,
+  full_name = EXCLUDED.full_name,
+  email = EXCLUDED.email,
+  phone = EXCLUDED.phone,
+  role = EXCLUDED.role,
+  status = EXCLUDED.status,
+  point = EXCLUDED.point,
+  tier = EXCLUDED.tier;
 
--- 7. COMBOFOODS
+-- 7. COMBOFOODS (8 combo bắp nước)
 INSERT INTO combofoods (id, name, image, price, description, status) VALUES
-('cb-1', 'Combo Bắp Rang Bơ (L) + 2 Coca (L)', '🍿', 89000, '1 bắp lớn vị ngọt/mặn truyền thống kèm 2 nước ngọt 32oz', 'active'),
-('cb-2', 'Combo Đôi Tiết Kiệm (Couple Box)', '🥤', 109000, '1 bắp khổng lồ mix 2 vị, 2 nước lớn + snack khoai tây', 'active'),
-('cb-3', 'Bắp Phô Mai Đặc Biệt (M)', '🧀', 55000, 'Bắp rang bơ lắc bột phô mai béo ngậy thơm lừng', 'active'),
-('cb-4', 'Snack Nachos Giòn Tan', '🌽', 62000, 'Bánh ngô nướng Nachos kèm chén sốt phô mai sốt salsa cay', 'active')
-ON CONFLICT (id) DO NOTHING;
+('cb-1', 'Combo Solo Bắp Bơ (L) + 1 Coca', 'https://images.unsplash.com/photo-1572177191856-3cde618dee1f?auto=format&fit=crop&w=600&q=80', 79000, '1 bắp lớn vị bơ thơm lừng chuẩn rạp kèm 1 cốc Coca-Cola 32oz mát lạnh sảng khoái.', 'active'),
+('cb-2', 'Combo Đôi Bạn Thân (Couple Box)', 'https://images.unsplash.com/photo-1585647347483-22b66260dfff?auto=format&fit=crop&w=600&q=80', 119000, '1 xô bắp khổng lồ mix 2 vị (Phô mai + Caramel) + 2 ly nước ngọt lớn + 1 gói snack khoai tây.', 'active'),
+('cb-3', 'Bắp Lắc Phô Mai Hảo Hạng (M)', 'https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?auto=format&fit=crop&w=600&q=80', 59000, 'Bắp rang bơ lắc bột phô mai Cheddar béo ngậy, hạt nở tròn đều, thơm nức mũi.', 'active'),
+('cb-4', 'Snack Nachos Sốt Phô Mai Nóng', 'https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?auto=format&fit=crop&w=600&q=80', 65000, 'Bánh ngô nướng Nachos Mexico giòn tan chấm cùng sốt phô mai tan chảy và sốt cà salsa cay nhẹ.', 'active'),
+('cb-5', 'Combo Bình Nước Độc Quyền Phim', 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=600&q=80', 159000, '1 Bình nước lưu niệm phiên bản giới hạn khắc laser logo bom tấn + 1 bắp ngọt lớn.', 'active'),
+('cb-6', 'Combo Gia Đình 4 Người (Family Party)', 'https://images.unsplash.com/photo-1572177191856-3cde618dee1f?auto=format&fit=crop&w=600&q=80', 199000, '2 xô bắp lớn (Ngọt + Phô mai) + 4 ly nước ngọt cỡ L + 2 gói snack khoai tây giòn tan.', 'active'),
+('cb-7', 'Combo Trà Sữa Trân Châu & Khoai Tây', 'https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?auto=format&fit=crop&w=600&q=80', 95000, '1 ly trà sữa trân châu đường đen size L + 1 phần khoai tây chiên lắc rong biển nóng hổi.', 'active'),
+('cb-8', 'Combo Healthy Nước Ép & Bắp Ngọt (M)', 'https://images.unsplash.com/photo-1512149177596-f817c7ef5d4c?auto=format&fit=crop&w=600&q=80', 85000, '1 chai nước ép cam tươi nguyên chất không đường + 1 bắp rang bơ ít đường size M.', 'active')
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  image = EXCLUDED.image,
+  price = EXCLUDED.price,
+  description = EXCLUDED.description,
+  status = EXCLUDED.status;
 
--- 8. PROMOTIONS
-INSERT INTO promotions (id, code, description, discount_percent, max_discount, start_date, end_date, conditions, usage_limit, used_count, status) VALUES
-('pr-1', 'MOVIX50', 'Giảm 50% cho thành viên mới (tối đa 50k)', 50, 50000, '2026-08-01', '2026-12-31', '{"min_amount": 100000}'::jsonb, 500, 142, 'Đang hoạt động'),
-('pr-2', 'CHAOMOI', 'Giảm 25.000đ cho đơn từ 120.000đ', 20, 25000, '2026-08-15', '2026-11-30', '{"min_amount": 120000}'::jsonb, 1000, 680, 'Đang hoạt động'),
-('pr-3', 'VIPMEMBER', 'Ưu đãi hạng thẻ VIP giảm 15% tổng hóa đơn', 15, 60000, '2026-01-01', '2026-12-31', '{}'::jsonb, 2000, 1250, 'Đang hoạt động'),
-('pr-4', 'SUMMER2026', 'Khuyến mãi mùa hè rực rỡ', 30, 40000, '2026-05-01', '2026-07-31', '{}'::jsonb, 300, 300, 'Hết hạn')
-ON CONFLICT (id) DO NOTHING;
+-- 8. PROMOTIONS (7 mã khuyến mãi)
+INSERT INTO promotions (id, code, title, description, discount_percent, max_discount, start_date, end_date, usage_limit, used_count, status, category, film_title, banner_url) VALUES
+('pr-1', 'MOVIX50', 'Thứ 4 Vui Vẻ - Giảm 50% Vé Xem Phim', 'Giảm 50% vé xem phim (tối đa 50.000đ) cho khách hàng mới và suất chiếu giữa tuần', 50, 50000, '2026-01-01', '2026-12-31', 2000, 285, 'Đang hoạt động', 'Vé xem phim', 'Tất cả phim', 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?auto=format&fit=crop&w=1200&q=80'),
+('pr-2', 'CHAOMOI', 'Chào Bạn Mới - Tặng Ngay 30K', 'Giảm trực tiếp 30.000đ cho đơn đặt vé đầu tiên trên nền tảng Movix', 30, 30000, '2026-01-01', '2026-12-31', 3000, 512, 'Đang hoạt động', 'Thành viên', 'Tất cả phim', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1200&q=80'),
+('pr-3', 'CINEVIP', 'Trải Nghiệm Đỉnh Cao IMAX Laser & VIP', 'Ưu đãi giảm 30.000đ cho phòng chiếu chuẩn IMAX Laser, 3D và ScreenX', 25, 30000, '2026-01-01', '2026-12-31', 1500, 420, 'Đang hoạt động', 'Vé xem phim', 'Avatar, Dune và phim IMAX', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80'),
+('pr-4', 'HSSV20', 'Đồng Giá Vé Học Sinh - Sinh Viên', 'Đồng giá vé hoặc giảm 20% (tối đa 40.000đ) cho học sinh, sinh viên toàn quốc', 20, 40000, '2026-01-01', '2026-12-31', 5000, 1640, 'Đang hoạt động', 'Thành viên', 'Tất cả phim', 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1200&q=80'),
+('pr-5', 'WEEKENDPOP', 'Tiệc Bắp Nước Cuối Tuần', 'Giảm 15% (tối đa 25.000đ) khi đặt vé kèm các Combo Bắp Nước thứ Bảy & Chủ Nhật', 15, 25000, '2026-01-01', '2026-12-31', 1000, 195, 'Đang hoạt động', 'Combo Bắp Nước', 'Tất cả phim', 'https://images.unsplash.com/photo-1585647347483-22b66260dfff?auto=format&fit=crop&w=1200&q=80'),
+('pr-6', 'VIP20', 'Khách Hàng Thân Thiết VIP', 'Giảm 20% tối đa 35.000đ cho mọi đơn đặt vé tại tất cả các rạp liên kết', 20, 35000, '2026-01-01', '2026-12-31', 2500, 860, 'Đang hoạt động', 'Thành viên', 'Tất cả phim', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1200&q=80'),
+('pr-7', 'MOMO15', 'Thanh Toán MoMo - Giảm Liền 15K', 'Giảm 15% (tối đa 15.000đ) khi thanh toán trực tuyến qua Ví điện tử MoMo', 15, 15000, '2026-01-01', '2026-12-31', 3000, 650, 'Đang hoạt động', 'Ví điện tử & Ngân hàng', 'Tất cả phim', 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1200&q=80')
+ON CONFLICT (id) DO UPDATE SET
+  code = EXCLUDED.code,
+  title = EXCLUDED.title,
+  description = EXCLUDED.description,
+  discount_percent = EXCLUDED.discount_percent,
+  max_discount = EXCLUDED.max_discount,
+  start_date = EXCLUDED.start_date,
+  end_date = EXCLUDED.end_date,
+  usage_limit = EXCLUDED.usage_limit,
+  used_count = EXCLUDED.used_count,
+  status = EXCLUDED.status,
+  category = EXCLUDED.category,
+  film_title = EXCLUDED.film_title,
+  banner_url = EXCLUDED.banner_url;
 
--- 9. SHOWTIMES
-INSERT INTO showtimes (id, film_id, cinema_id, room_id, start_time, end_time, base_price, seat_types, seats) VALUES
-('st-1', 'film-1', 'cin-1', 'room-1', NOW() + INTERVAL '2 hours', NOW() + INTERVAL '5 hours 12 minutes', 85000, '{"vip": 20000}'::jsonb, '["B3", "B4", "B9", "E4", "E5", "E6"]'::jsonb),
-('st-2', 'film-1', 'cin-1', 'room-2', NOW() + INTERVAL '6 hours', NOW() + INTERVAL '9 hours 12 minutes', 110000, '{"vip": 30000}'::jsonb, '["C5", "C6", "H7"]'::jsonb),
-('st-3', 'film-2', 'cin-1', 'room-1', NOW() + INTERVAL '1 day 3 hours', NOW() + INTERVAL '1 day 5 hours 40 minutes', 85000, '{"vip": 20000}'::jsonb, '["D4", "D5"]'::jsonb),
-('st-4', 'film-3', 'cin-2', 'room-3', NOW() + INTERVAL '4 hours', NOW() + INTERVAL '6 hours 10 minutes', 90000, '{"vip": 25000}'::jsonb, '["A1", "A2"]'::jsonb),
-('st-5', 'film-6', 'cin-3', 'room-4', NOW() + INTERVAL '3 hours', NOW() + INTERVAL '4 hours 42 minutes', 75000, '{"vip": 20000}'::jsonb, '["F5", "F6", "G7"]'::jsonb)
-ON CONFLICT (id) DO NOTHING;
+-- 9. SHOWTIMES (Suất chiếu động theo CURRENT_DATE)
+INSERT INTO showtimes (id, film_id, cinema_id, room_id, date, start_time, base_price, total_seats, seats_booked, status) VALUES
+('st-1', 'film-1', 'cin-1', 'room-1', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '10:15', 90000, 108, '["B3", "B4", "B9", "E4", "E5", "E6"]'::jsonb, 'Đang hoạt động'),
+('st-2', 'film-1', 'cin-1', 'room-2', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '14:00', 125000, 112, '["C5", "C6", "H7"]'::jsonb, 'Đang hoạt động'),
+('st-3', 'film-1', 'cin-1', 'room-2', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '19:30', 135000, 112, '["G5", "G6", "H5", "H6"]'::jsonb, 'Đang hoạt động'),
+('st-4', 'film-2', 'cin-1', 'room-1', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '11:30', 95000, 108, '["D4", "D5"]'::jsonb, 'Đang hoạt động'),
+('st-5', 'film-2', 'cin-1', 'room-2', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '16:45', 130000, 112, '["F5", "F6"]'::jsonb, 'Đang hoạt động'),
+('st-6', 'film-3', 'cin-2', 'room-3', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '18:00', 120000, 50, '["C5"]'::jsonb, 'Đang hoạt động'),
+('st-7', 'film-4', 'cin-4', 'room-5', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '20:15', 95000, 96, '["F7"]'::jsonb, 'Đang hoạt động'),
+('st-8', 'film-5', 'cin-4', 'room-5', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '15:00', 85000, 96, '["G5", "G6"]'::jsonb, 'Đang hoạt động'),
+('st-9', 'film-6', 'cin-3', 'room-4', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '19:00', 80000, 96, '["D4", "D5"]'::jsonb, 'Đang hoạt động'),
+('st-10', 'film-7', 'cin-9', 'room-9', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '20:30', 80000, 96, '["E5", "E6"]'::jsonb, 'Đang hoạt động'),
+('st-11', 'film-8', 'cin-5', 'room-5a', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '10:30', 95000, 50, '[]'::jsonb, 'Đang hoạt động'),
+('st-12', 'film-13', 'cin-4', 'room-5b', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '21:30', 125000, 112, '["E6", "E7"]'::jsonb, 'Đang hoạt động'),
+('st-13', 'film-7', 'cin-1', 'room-2', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '21:15', 130000, 112, '["E7", "E8"]'::jsonb, 'Đang hoạt động'),
+('st-14', 'film-14', 'cin-8', 'room-8', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '09:45', 80000, 96, '["B4", "B5", "B6"]'::jsonb, 'Đang hoạt động'),
+('st-15', 'film-15', 'cin-1', 'room-2', TO_CHAR(CURRENT_DATE + 2, 'YYYY-MM-DD'), '20:00', 140000, 112, '["G7", "G8"]'::jsonb, 'Đang hoạt động')
+ON CONFLICT (id) DO UPDATE SET
+  film_id = EXCLUDED.film_id,
+  cinema_id = EXCLUDED.cinema_id,
+  room_id = EXCLUDED.room_id,
+  date = EXCLUDED.date,
+  start_time = EXCLUDED.start_time,
+  base_price = EXCLUDED.base_price,
+  total_seats = EXCLUDED.total_seats,
+  seats_booked = EXCLUDED.seats_booked,
+  status = EXCLUDED.status;
 
--- 10. COMMENTS
-INSERT INTO comments (id, user_id, film_id, rate, content, report, reported_by, report_reason) VALUES
-('cm-1', 'usr-1', 'film-1', 5, 'Kỹ xảo 3D trên màn hình IMAX đỉnh chóp luôn! Âm thanh đại dương bao la sống động.', FALSE, NULL, NULL),
-('cm-2', 'usr-3', 'film-2', 5, 'Đoạn tưởng nhớ T''Challa đầy xúc động, nhạc phim quá xuất sắc.', FALSE, NULL, NULL),
-('cm-3', 'usr-2', 'film-4', 4, 'Cốt truyện châm biếm sâu cay và bất ngờ đến phút chót. Rất đáng xem!', FALSE, NULL, NULL),
-('cm-4', 'usr-3', 'film-1', 1, 'Phim này dở tệ, diễn viên diễn đơ như cây gỗ, phí tiền xem!', TRUE, 'usr-1', 'Ngôn từ công kích thô tục và spam đánh giá tiêu cực vô căn cứ.')
-ON CONFLICT (id) DO NOTHING;
+-- 10. COMMENTS (14 bình luận & đánh giá)
+INSERT INTO comments (id, user_id, user_name, avatar, film_id, film_title, rate, content, report, reported_by, report_reason, created_at) VALUES
+('cm-1', 'usr-1', 'Nguyễn Toàn Thắng', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80', 'film-1', 'Avatar: The Way of Water', 5, 'Kỹ xảo 3D trên màn hình IMAX Laser chân thực đến từng bọt nước! Âm thanh đại dương bao la sống động tuyệt đối. Đặt vé trên Movix cực nhanh.', FALSE, NULL, NULL, '2026-09-02T10:15:00Z'),
+('cm-2', 'usr-2', 'Lê Phương Thảo', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80', 'film-2', 'Dune: Part Two', 5, 'Đỉnh cao điện ảnh sci-fi thế kỷ 21! Nhạc nền Hans Zimmer rung chuyển cả rạp, diễn xuất Timothée quá xuất thần.', FALSE, NULL, NULL, '2026-08-30T16:20:00Z'),
+('cm-3', 'usr-3', 'Trần Minh Anh', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80', 'film-5', 'Lật Mặt 7: Một Điều Ước', 5, 'Phim lấy đi nhiều nước mắt nhất từ đầu năm đến giờ. Diễn xuất của Má Hai quá chân thực, xem xong chỉ muốn bắt chuyến xe về nhà ngay với mẹ.', FALSE, NULL, NULL, '2026-09-03T20:05:00Z'),
+('cm-4', 'usr-2', 'Lê Phương Thảo', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80', 'film-4', 'Spider-Man: Across the Spider-Verse', 5, 'Mỗi khung hình là một kiệt tác nghệ thuật đồ họa! Nhịp phim dồn dập, sáng tạo vượt qua mọi giới hạn phim hoạt hình.', FALSE, NULL, NULL, '2026-09-03T21:40:00Z'),
+('cm-5', 'usr-locked-01', 'spambot_warning', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80', 'film-3', 'Deadpool & Wolverine', 1, 'Đây là nội dung thử nghiệm tính năng báo cáo vi phạm và kiểm duyệt bình luận của quản trị viên.', TRUE, 'mod_inspector', 'Bình luận thử nghiệm tính năng kiểm duyệt bình luận (UC18).', '2026-09-03T11:45:00Z'),
+('cm-6', 'usr-4', 'Phạm Hoàng Nam', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80', 'film-7', 'Oppenheimer', 5, 'Một tác phẩm lịch sử tiểu sử đầy ám ảnh và căng thẳng đến nghẹt thở. Cillian Murphy quá xứng đáng tượng vàng Oscar.', FALSE, NULL, NULL, NOW() - INTERVAL '3 days'),
+('cm-7', 'usr-5', 'Đỗ Khánh Linh', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=150&q=80', 'film-6', 'Mai (Trấn Thành)', 5, 'Diễn xuất tinh tế của Phương Anh Đào khiến mình rưng rưng suốt nửa cuối phim. Góc quay và ánh sáng cực kỳ điện ảnh.', FALSE, NULL, NULL, NOW() - INTERVAL '2 days'),
+('cm-8', 'usr-5', 'Đỗ Khánh Linh', 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=150&q=80', 'film-13', 'A Quiet Place: Day One', 4, 'Không khí ngột ngạt từng giây, cả rạp im phăng phắc không dám thở mạnh luôn. Xem rạp Dolby Atmos cực phê!', FALSE, NULL, NULL, NOW() - INTERVAL '1 day'),
+('cm-9', 'usr-6', 'Vũ Đức Hải', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&q=80', 'film-14', 'Kung Fu Panda 4', 5, 'Hài hước, duyên dáng từ đầu đến cuối, cả nhà mình đi xem ai cũng cười nghiêng ngả. Bản lồng tiếng rất tự nhiên.', FALSE, NULL, NULL, NOW() - INTERVAL '1 day'),
+('cm-10', 'usr-1', 'Nguyễn Toàn Thắng', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80', 'film-15', 'Interstellar (IMAX Re-release)', 5, 'Xem lại Interstellar trên màn hình IMAX Laser thực sự nổi da gà ở phân cảnh cập bến tàu quay và hành tinh sóng thần!', FALSE, NULL, NULL, NOW() - INTERVAL '2 days'),
+('cm-11', 'usr-4', 'Phạm Hoàng Nam', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80', 'film-15', 'Interstellar (IMAX Re-release)', 5, 'Âm nhạc No Time For Caution của Hans Zimmer vang lên trong phòng IMAX xứng đáng 10/10.', FALSE, NULL, NULL, NOW() - INTERVAL '1 day'),
+('cm-12', 'usr-6', 'Vũ Đức Hải', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&q=80', 'film-16', 'Ma Da', 4, 'Bối cảnh sông nước miền Tây ma mị chân thật, cô Việt Hương nhập vai cực kỳ xúc động.', FALSE, NULL, NULL, NOW() - INTERVAL '1 day'),
+('cm-13', 'usr-2', 'Lê Phương Thảo', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80', 'film-8', 'Inside Out 2', 5, 'Nhân vật Lo Âu cực kỳ đồng cảm với người trẻ hiện đại. Hoạt hình Pixar chưa bao giờ làm mình thất vọng!', FALSE, NULL, NULL, NOW() - INTERVAL '1 day'),
+('cm-14', 'usr-3', 'Trần Minh Anh', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=150&q=80', 'film-12', 'The Wild Robot', 5, 'Tác phẩm hoạt hình ấm áp nhất năm, âm nhạc và hình ảnh đẹp như một bức tranh sơn dầu.', FALSE, NULL, NULL, NOW())
+ON CONFLICT (id) DO UPDATE SET
+  rate = EXCLUDED.rate,
+  content = EXCLUDED.content,
+  film_title = EXCLUDED.film_title,
+  user_name = EXCLUDED.user_name,
+  report = EXCLUDED.report;
 
--- 11. ORDERS
-INSERT INTO orders (id, user_id, showtime_id, seats, combo_foods, seat_subtotal, combo_subtotal, promotion_code, discount_amount, total_amount, ticket_code, ticket_qr_url, payment_method, payment_status, order_status) VALUES
-('ord-1', 'usr-1', 'st-1', '[{"seatKey": "H5", "type": "vip", "unitPrice": 105000}, {"seatKey": "H6", "type": "vip", "unitPrice": 105000}]'::jsonb, '[{"comboId": "cb-1", "name": "Combo Bắp Rang Bơ (L) + 2 Coca (L)", "quantity": 1, "price": 89000}]'::jsonb, 210000, 89000, 'CHAOMOI', 25000, 274000, 'MVX-92813', 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=MVX-92813', 'PayOS', 'paid', 'confirmed'),
-('ord-2', 'usr-2', 'st-4', '[{"seatKey": "D4", "type": "standard", "unitPrice": 90000}, {"seatKey": "D5", "type": "standard", "unitPrice": 90000}]'::jsonb, '[]'::jsonb, 180000, 0, NULL, 0, 180000, 'MVX-64019', 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=MVX-64019', 'VietQR', 'paid', 'used'),
-('ord-3', 'usr-3', 'st-5', '[{"seatKey": "B3", "type": "standard", "unitPrice": 75000}]'::jsonb, '[{"comboId": "cb-3", "name": "Bắp Phô Mai (M)", "quantity": 1, "price": 55000}]'::jsonb, 75000, 55000, NULL, 0, 130000, 'MVX-11204', 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=MVX-11204', 'Tiền mặt', 'paid', 'cancelled')
-ON CONFLICT (id) DO NOTHING;
+-- 11. ORDERS (16 đơn đặt vé)
+INSERT INTO orders (id, ticket_code, user_id, user_name, phone, film_id, film_title, poster_url, cinema_id, cinema_name, room_name, city, showtime_date, showtime_time, seats, combo_foods, seat_subtotal, combo_subtotal, promotion_code, discount_amount, total_amount, ticket_qr_url, payment_method, payment_status, order_status) VALUES
+('ord-1', 'MVX-92813', 'usr-1', 'Nguyễn Toàn Thắng', '0987654321', 'film-1', 'Avatar: The Way of Water', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80', 'cin-1', 'CGV Vincom Center Bà Triệu', 'Phòng 2 (IMAX Laser)', 'Hà Nội', '04/09/2026', '19:30', '[{"seatKey":"G5","type":"vip","unitPrice":135000},{"seatKey":"G6","type":"vip","unitPrice":135000}]'::jsonb, '[{"comboId":"cb-1","name":"Combo Solo Bắp Bơ (L) + 1 Coca","quantity":1,"price":79000}]'::jsonb, 270000, 79000, 'CINEVIP', 30000, 319000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-92813', 'PayOS', 'paid', 'confirmed'),
+('ord-2', 'MVX-64019', 'usr-2', 'Lê Phương Thảo', '0901112233', 'film-2', 'Dune: Part Two', 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=600&q=80', 'cin-1', 'CGV Vincom Center Bà Triệu', 'Phòng 2 (IMAX Laser)', 'Hà Nội', '04/09/2026', '16:45', '[{"seatKey":"F5","type":"standard","unitPrice":120000},{"seatKey":"F6","type":"standard","unitPrice":120000}]'::jsonb, '[{"comboId":"cb-2","name":"Combo Đôi Bạn Thân (Couple Box)","quantity":1,"price":119000}]'::jsonb, 240000, 119000, 'MOVIX50', 50000, 309000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-64019', 'VietQR', 'paid', 'confirmed'),
+('ord-3', 'MVX-11204', 'usr-3', 'Trần Minh Anh', '0933445566', 'film-5', 'Lật Mặt 7: Một Điều Ước', 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=600&q=80', 'cin-4', 'Galaxy Cinema Nguyễn Du', 'Phòng 1 (Dolby Atmos)', 'TP. Hồ Chí Minh', '04/09/2026', '20:00', '[{"seatKey":"G5","type":"standard","unitPrice":85000},{"seatKey":"G6","type":"standard","unitPrice":85000}]'::jsonb, '[{"comboId":"cb-3","name":"Bắp Lắc Phô Mai Hảo Hạng (M)","quantity":1,"price":59000}]'::jsonb, 170000, 59000, NULL, 0, 229000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-11204', 'PayOS', 'paid', 'used'),
+('ord-4', 'MVX-77410', 'usr-1', 'Nguyễn Toàn Thắng', '0987654321', 'film-2', 'Dune: Part Two', 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?auto=format&fit=crop&w=600&q=80', 'cin-1', 'CGV Vincom Center Bà Triệu', 'Phòng 2 (IMAX Laser)', 'Hà Nội', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '19:00', '[{"seatKey":"E5","type":"standard","unitPrice":120000},{"seatKey":"E6","type":"standard","unitPrice":120000}]'::jsonb, '[{"comboId":"cb-1","name":"Combo Solo Bắp Bơ (L) + 1 Coca","quantity":1,"price":79000}]'::jsonb, 240000, 79000, NULL, 0, 319000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-77410', 'Thanh toán tại quầy', 'pending', 'pending'),
+('ord-5', 'MVX-88320', 'usr-2', 'Lê Phương Thảo', '0901112233', 'film-4', 'Spider-Man: Across the Spider-Verse', 'https://images.unsplash.com/photo-1635805737707-575885ab0820?auto=format&fit=crop&w=600&q=80', 'cin-4', 'Galaxy Cinema Nguyễn Du', 'Phòng 1 (Dolby Atmos)', 'TP. Hồ Chí Minh', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '20:15', '[{"seatKey":"F7","type":"standard","unitPrice":95000}]'::jsonb, '[]'::jsonb, 95000, 0, NULL, 0, 95000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-88320', 'PayOS', 'paid', 'confirmed'),
+('ord-6', 'MVX-55102', 'usr-4', 'Phạm Hoàng Nam', '0912345678', 'film-7', 'Oppenheimer', 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=600&q=80', 'cin-9', 'Beta Cinema Thanh Xuân', 'Phòng 1 (Beta Youth 2D)', 'Hà Nội', TO_CHAR(CURRENT_DATE - 2, 'YYYY-MM-DD'), '19:30', '[{"seatKey":"E5","type":"standard","unitPrice":80000},{"seatKey":"E6","type":"standard","unitPrice":80000}]'::jsonb, '[{"comboId":"cb-1","name":"Combo Solo Bắp Bơ (L) + 1 Coca","quantity":1,"price":79000}]'::jsonb, 160000, 79000, 'HSSV20', 32000, 207000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-55102', 'VietQR', 'paid', 'used'),
+('ord-7', 'MVX-44918', 'usr-5', 'Đỗ Khánh Linh', '0977889900', 'film-6', 'Mai (Trấn Thành)', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80', 'cin-3', 'Beta Cinema Quang Trung', 'Phòng 1 (Standard)', 'TP. Hồ Chí Minh', TO_CHAR(CURRENT_DATE - 1, 'YYYY-MM-DD'), '19:00', '[{"seatKey":"D4","type":"standard","unitPrice":80000},{"seatKey":"D5","type":"standard","unitPrice":80000}]'::jsonb, '[{"comboId":"cb-7","name":"Combo Trà Sữa Trân Châu & Khoai Tây","quantity":1,"price":95000}]'::jsonb, 160000, 95000, 'MOMO15', 15000, 240000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-44918', 'MoMo', 'paid', 'used'),
+('ord-8', 'MVX-33821', 'usr-5', 'Đỗ Khánh Linh', '0977889900', 'film-13', 'A Quiet Place: Day One', 'https://images.unsplash.com/photo-1509248961158-e54f6934749c?auto=format&fit=crop&w=600&q=80', 'cin-4', 'Galaxy Cinema Nguyễn Du', 'Phòng 2 (IMAX Laser)', 'TP. Hồ Chí Minh', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '21:30', '[{"seatKey":"E6","type":"standard","unitPrice":125000},{"seatKey":"E7","type":"standard","unitPrice":125000}]'::jsonb, '[{"comboId":"cb-2","name":"Combo Đôi Bạn Thân (Couple Box)","quantity":1,"price":119000}]'::jsonb, 250000, 119000, 'VIP20', 35000, 334000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-33821', 'PayOS', 'paid', 'confirmed'),
+('ord-9', 'MVX-22790', 'usr-6', 'Vũ Đức Hải', '0966554433', 'film-14', 'Kung Fu Panda 4', 'https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=600&q=80', 'cin-8', 'CGV Vincom Plaza Imperia Hải Phòng', 'Phòng 1 (Dolby Atmos 2D)', 'Hải Phòng', TO_CHAR(CURRENT_DATE + 1, 'YYYY-MM-DD'), '09:45', '[{"seatKey":"B4","type":"standard","unitPrice":80000},{"seatKey":"B5","type":"standard","unitPrice":80000},{"seatKey":"B6","type":"standard","unitPrice":80000}]'::jsonb, '[{"comboId":"cb-6","name":"Combo Gia Đình 4 Người (Family Party)","quantity":1,"price":199000}]'::jsonb, 240000, 199000, 'CHAOMOI', 30000, 409000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-22790', 'PayOS', 'paid', 'confirmed'),
+('ord-10', 'MVX-19405', 'usr-1', 'Nguyễn Toàn Thắng', '0987654321', 'film-15', 'Interstellar (IMAX Re-release)', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=600&q=80', 'cin-1', 'CGV Vincom Center Bà Triệu', 'Phòng 2 (IMAX Laser)', 'Hà Nội', TO_CHAR(CURRENT_DATE - 2, 'YYYY-MM-DD'), '20:00', '[{"seatKey":"G7","type":"vip","unitPrice":140000},{"seatKey":"G8","type":"vip","unitPrice":140000}]'::jsonb, '[{"comboId":"cb-5","name":"Combo Bình Nước Độc Quyền Phim","quantity":1,"price":159000}]'::jsonb, 280000, 159000, 'CINEVIP', 30000, 409000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-19405', 'VietQR', 'paid', 'used'),
+('ord-11', 'MVX-60812', 'usr-6', 'Vũ Đức Hải', '0966554433', 'film-11', 'Detective Conan: The Million-dollar Pentagram', 'https://images.unsplash.com/photo-1578632767115-351597cf2477?auto=format&fit=crop&w=600&q=80', 'cin-8', 'CGV Vincom Plaza Imperia Hải Phòng', 'Phòng 1 (Dolby Atmos 2D)', 'Hải Phòng', TO_CHAR(CURRENT_DATE + 2, 'YYYY-MM-DD'), '21:30', '[{"seatKey":"D4","type":"standard","unitPrice":90000},{"seatKey":"D5","type":"standard","unitPrice":90000}]'::jsonb, '[{"comboId":"cb-4","name":"Snack Nachos Sốt Phô Mai Nóng","quantity":1,"price":65000}]'::jsonb, 180000, 65000, NULL, 0, 245000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-60812', 'Thanh toán tại quầy', 'pending', 'pending'),
+('ord-12', 'MVX-90531', 'usr-4', 'Phạm Hoàng Nam', '0912345678', 'film-3', 'Deadpool & Wolverine', 'https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=600&q=80', 'cin-2', 'Lotte Cinema Landmark 72', 'Phòng 1 (Gold Class VIP)', 'Hà Nội', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'), '18:00', '[{"seatKey":"C5","type":"standard","unitPrice":120000}]'::jsonb, '[]'::jsonb, 120000, 0, NULL, 0, 120000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-90531', 'PayOS', 'refunded', 'cancelled'),
+('ord-13', 'MVX-73104', 'usr-4', 'Phạm Hoàng Nam', '0912345678', 'film-15', 'Interstellar (IMAX Re-release)', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=600&q=80', 'cin-1', 'CGV Vincom Center Bà Triệu', 'Phòng 2 (IMAX Laser)', 'Hà Nội', TO_CHAR(CURRENT_DATE - 2, 'YYYY-MM-DD'), '16:30', '[{"seatKey":"F7","type":"vip","unitPrice":140000},{"seatKey":"F8","type":"vip","unitPrice":140000}]'::jsonb, '[]'::jsonb, 280000, 0, NULL, 0, 280000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-73104', 'PayOS', 'paid', 'used'),
+('ord-14', 'MVX-61925', 'usr-6', 'Vũ Đức Hải', '0966554433', 'film-16', 'Ma Da', 'https://images.unsplash.com/photo-1505635552518-3448ff116af3?auto=format&fit=crop&w=600&q=80', 'cin-8', 'CGV Vincom Plaza Imperia Hải Phòng', 'Phòng 1 (Dolby Atmos 2D)', 'Hải Phòng', TO_CHAR(CURRENT_DATE - 2, 'YYYY-MM-DD'), '20:30', '[{"seatKey":"E4","type":"standard","unitPrice":90000},{"seatKey":"E5","type":"standard","unitPrice":90000}]'::jsonb, '[]'::jsonb, 180000, 0, NULL, 0, 180000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-61925', 'VietQR', 'paid', 'used'),
+('ord-15', 'MVX-52088', 'usr-2', 'Lê Phương Thảo', '0901112233', 'film-8', 'Inside Out 2', 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=80', 'cin-4', 'Galaxy Cinema Nguyễn Du', 'Phòng 1 (Dolby Atmos)', 'TP. Hồ Chí Minh', TO_CHAR(CURRENT_DATE - 1, 'YYYY-MM-DD'), '11:30', '[{"seatKey":"D6","type":"standard","unitPrice":95000}]'::jsonb, '[{"comboId":"cb-1","name":"Combo Solo Bắp Bơ (L) + 1 Coca","quantity":1,"price":79000}]'::jsonb, 95000, 79000, NULL, 0, 174000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-52088', 'PayOS', 'paid', 'used'),
+('ord-16', 'MVX-41890', 'usr-3', 'Trần Minh Anh', '0933445566', 'film-12', 'The Wild Robot', 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=600&q=80', 'cin-4', 'Galaxy Cinema Nguyễn Du', 'Phòng 1 (Dolby Atmos)', 'TP. Hồ Chí Minh', TO_CHAR(CURRENT_DATE - 1, 'YYYY-MM-DD'), '15:15', '[{"seatKey":"F4","type":"standard","unitPrice":90000},{"seatKey":"F5","type":"standard","unitPrice":90000}]'::jsonb, '[{"comboId":"cb-3","name":"Bắp Lắc Phô Mai Hảo Hạng (M)","quantity":1,"price":59000}]'::jsonb, 180000, 59000, NULL, 0, 239000, 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=MVX-41890', 'PayOS', 'paid', 'used')
+ON CONFLICT (id) DO UPDATE SET
+  order_status = EXCLUDED.order_status,
+  payment_status = EXCLUDED.payment_status,
+  total_amount = EXCLUDED.total_amount;

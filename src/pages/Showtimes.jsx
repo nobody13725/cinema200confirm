@@ -326,6 +326,11 @@ export default function Showtimes({ go, params, user }) {
                       >
                         {film.title}
                       </div>
+                      {film.genre && (
+                        <div style={{ fontSize: 12.5, color: "var(--brand-700)", fontWeight: 600, marginTop: 2 }}>
+                          🎭 {film.genre}
+                        </div>
+                      )}
                       <div className="film-meta" style={{ marginTop: 4, display: "flex", alignItems: "center", gap: 6 }}>
                         <span className="badge badge-amber" style={{ fontSize: 10, padding: "1px 6px" }}>
                           {film.ageRating || "P"}

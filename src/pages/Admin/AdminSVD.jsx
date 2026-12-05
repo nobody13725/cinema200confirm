@@ -265,8 +265,9 @@ export default function AdminSVD() {
       setComment("");
       setDataTab("website");
       await fetchViewerPreview(activeUserId, data.users, hasUnsavedSettings ? settingsForm : null);
+      const verLabel = data?.model_info?.model_version || "?";
       setNotice(
-        `Đã lưu đánh giá cho User #${activeUserId}. Phim này đã bị loại khỏi danh sách gợi ý; bấm "Huấn luyện lại Model" để cập nhật vĩnh viễn vào svd_model.pkl.`
+        `Đã lưu đánh giá cho User #${activeUserId} và tự động huấn luyện lại mô hình SVD (v${verLabel}). Trọng số cá nhân hóa & gợi ý đã được cập nhật ngay.`
       );
     } catch (err) {
       setError(err.message);

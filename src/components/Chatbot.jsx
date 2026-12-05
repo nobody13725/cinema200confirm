@@ -310,7 +310,7 @@ export default function Chatbot({ go, user }) {
       directors: Array.isArray(f.directors) ? f.directors.slice(0, 3) : [],
       releaseDate: f.releaseDate || "",
       posterUrl: f.posterUrl && !String(f.posterUrl).startsWith("data:") ? f.posterUrl : "",
-      description: (f.description || "").slice(0, 220),
+      description: (f.description || "").slice(0, 120),
     }));
 
     const cities = (dbService.getCities() || []).map((ct) => ({
@@ -326,16 +326,18 @@ export default function Chatbot({ go, user }) {
       address: c.address,
     }));
 
-    const showtimes = (dbService.getShowtimes() || []).map((st) => ({
-      id: st.id,
-      filmId: st.filmId,
-      cinemaId: st.cinemaId,
-      date: normalizeDateToYMD(st.date) || st.date,
-      startTime: st.startTime,
-      basePrice: st.basePrice || 80000,
-      totalSeats: st.totalSeats || 96,
-      seatsBookedCount: Array.isArray(st.seatsBooked) ? st.seatsBooked.length : 0,
-    }));
+    const showtimes = (dbService.getShowtimes() || [])
+      .filter((st) => !isPastShowtime(st.date, st.startTime))
+      .map((st) => ({
+        id: st.id,
+        filmId: st.filmId,
+        cinemaId: st.cinemaId,
+        date: normalizeDateToYMD(st.date) || st.date,
+        startTime: st.startTime,
+        basePrice: st.basePrice || 80000,
+        totalSeats: st.totalSeats || 96,
+        seatsBookedCount: Array.isArray(st.seatsBooked) ? st.seatsBooked.length : 0,
+      }));
 
     const promotions = (dbService.getPromotions() || []).map((p) => ({
       code: p.code,
@@ -389,7 +391,7 @@ export default function Chatbot({ go, user }) {
       ? allOrders.filter((o) => o.orderStatus === "pending").length
       : 0;
     const staffLookupOrders = isStaffOrAdmin
-      ? allOrders.slice(0, 20).map((o) => ({
+      ? allOrders.slice(0, 10).map((o) => ({
           ticketCode: o.ticketCode,
           userName: o.userName,
           phone: o.phone,
@@ -1431,10 +1433,17 @@ export default function Chatbot({ go, user }) {
     let shouldAutoFallback = useDirectFallback;
 
     if (!useDirectFallback) {
+      const streamMsgId = `bot-${Date.now()}`;
+      let streamStarted = false;
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 25000);
-        const res = await fetch("/api/chat", {
+        let timer = setTimeout(() => controller.abort(), 15000);
+        const resetIdleTimer = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(), 15000);
+        };
+
+        const res = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
@@ -1452,56 +1461,127 @@ export default function Chatbot({ go, user }) {
             contextSnapshot: buildContextSnapshot(),
           }),
         });
-        clearTimeout(timer);
 
-        const rawText = await res.text();
-        let data = null;
-        try {
-          data = rawText ? JSON.parse(rawText) : null;
-        } catch {
-          data = null;
-        }
+        const contentType = String(res.headers.get("content-type") || "").toLowerCase();
 
-        // Nếu server trả về HTML (<!doctype ...) hoặc Gemini quá tải/timeout (503/504/DEADLINE_EXCEEDED/lỗi 5xx trừ thiếu key),
-        // tự động chạy tra cứu trực tiếp trên dữ liệu Movix & SVD ngay lập tức, không bắt người dùng bấm nút.
-        const isHtmlOrInvalidJson = !data || typeof data !== "object";
-        const isMissingKey = data?.code === "MISSING_GEMINI_API_KEY";
-        const errLower = String(data?.error || "").toLowerCase();
-        const isTransientOverload =
-          !isMissingKey &&
-          (res.status === 503 ||
-            res.status === 504 ||
-            res.status >= 500 ||
-            errLower.includes("504") ||
-            errLower.includes("503") ||
-            errLower.includes("deadline_exceeded") ||
-            errLower.includes("deadline expired") ||
-            errLower.includes("unavailable") ||
-            errLower.includes("high demand") ||
-            errLower.includes("timeout"));
+        if (!res.ok || !contentType.includes("text/event-stream") || !res.body) {
+          clearTimeout(timer);
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = rawText ? JSON.parse(rawText) : null;
+          } catch {
+            data = null;
+          }
 
-        if (isHtmlOrInvalidJson || isTransientOverload) {
-          shouldAutoFallback = true;
-        } else if (!res.ok) {
-          const err = new Error(data?.error || `Máy chủ trả về lỗi HTTP ${res.status}`);
-          err.code = data?.code;
-          throw err;
+          const isHtmlOrInvalidJson = !data || typeof data !== "object";
+          const isMissingKey = data?.code === "MISSING_GEMINI_API_KEY";
+          const errLower = String(data?.error || "").toLowerCase();
+          const isTransientOverload =
+            !isMissingKey &&
+            (res.status === 503 ||
+              res.status === 504 ||
+              res.status >= 500 ||
+              errLower.includes("504") ||
+              errLower.includes("503") ||
+              errLower.includes("deadline_exceeded") ||
+              errLower.includes("deadline expired") ||
+              errLower.includes("unavailable") ||
+              errLower.includes("high demand") ||
+              errLower.includes("timeout"));
+
+          if (isHtmlOrInvalidJson || isTransientOverload) {
+            shouldAutoFallback = true;
+          } else {
+            const err = new Error(data?.error || `Máy chủ trả về lỗi HTTP ${res.status}`);
+            err.code = data?.code;
+            throw err;
+          }
         } else {
-          setIsTyping(false);
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `bot-${Date.now()}`,
-              sender: "bot",
-              text: data.reply,
-              toolsUsed: data.toolsUsed || [],
-              actions: mergeNavigateAction(data.actions, data.autoNavigate),
-              time: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-            },
-          ]);
-          return;
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let sseBuffer = "";
+          let receivedDone = false;
+          let accumulatedText = "";
+
+          const upsertStreamingMessage = (patch) => {
+            if (!streamStarted) {
+              streamStarted = true;
+              setIsTyping(false);
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: streamMsgId,
+                  sender: "bot",
+                  text: "",
+                  toolsUsed: [],
+                  actions: [],
+                  time: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+                  ...patch,
+                },
+              ]);
+            } else {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === streamMsgId ? { ...m, ...patch } : m))
+              );
+            }
+          };
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            resetIdleTimer();
+            sseBuffer += decoder.decode(value, { stream: true });
+
+            const events = sseBuffer.split("\n\n");
+            sseBuffer = events.pop() || "";
+
+            for (const rawEvent of events) {
+              const dataLines = rawEvent
+                .split("\n")
+                .filter((line) => line.startsWith("data:"))
+                .map((line) => line.slice(5).trim());
+              if (dataLines.length === 0) continue;
+
+              let evt = null;
+              try {
+                evt = JSON.parse(dataLines.join("\n"));
+              } catch {
+                evt = null;
+              }
+              if (!evt) continue;
+
+              if (evt.type === "chunk" && typeof evt.text === "string") {
+                accumulatedText += evt.text;
+                upsertStreamingMessage({ text: accumulatedText });
+              } else if (evt.type === "done") {
+                receivedDone = true;
+                upsertStreamingMessage({
+                  text: evt.reply || accumulatedText,
+                  toolsUsed: evt.toolsUsed || [],
+                  actions: mergeNavigateAction(evt.actions, evt.autoNavigate),
+                });
+              } else if (evt.type === "error") {
+                const err = new Error(evt.error || "Lỗi Gemini AI.");
+                err.code = evt.code;
+                err.status = evt.status;
+                throw err;
+              }
+            }
+          }
+
+          clearTimeout(timer);
+          if (!receivedDone && !accumulatedText) {
+            shouldAutoFallback = true;
+          } else {
+            setIsTyping(false);
+            return;
+          }
         }
       } catch (err) {
+        if (streamStarted) {
+          setMessages((prev) => prev.filter((m) => m.id !== streamMsgId));
+        }
         const isAbortOrNetwork =
           err?.name === "AbortError" ||
           err?.name === "TypeError" ||
@@ -1509,7 +1589,12 @@ export default function Chatbot({ go, user }) {
         const errMsgLower = String(err?.message || "").toLowerCase();
         const isTransientErr =
           err?.code !== "MISSING_GEMINI_API_KEY" &&
+          err?.status !== 400 &&
+          err?.status !== 403 &&
+          err?.status !== 429 &&
           (isAbortOrNetwork ||
+            err?.status === 503 ||
+            err?.status === 504 ||
             errMsgLower.includes("504") ||
             errMsgLower.includes("503") ||
             errMsgLower.includes("deadline_exceeded") ||

@@ -1,9 +1,14 @@
 import React, { useState } from "react";
 import { FALLBACK_POSTER } from "../utils/imageFallback";
+import { dbService } from "../lib/supabaseClient.js";
 
 export default function MovieCard({ movie, go, extraParams = {} }) {
   const [imgSrc, setImgSrc] = useState(movie.posterUrl || movie.thumbnail || FALLBACK_POSTER);
   const [imgFailed, setImgFailed] = useState(false);
+
+  const genreText =
+    dbService.resolveFilmGenres(movie) ||
+    (typeof movie.genres === "string" ? movie.genres.split("|").join(", ") : "");
 
   const handleImgError = () => {
     if (imgSrc !== FALLBACK_POSTER) {
@@ -95,6 +100,11 @@ export default function MovieCard({ movie, go, extraParams = {} }) {
       <div className="movie-title" title={movie.title}>
         {movie.title}
       </div>
+      {genreText && (
+        <div className="movie-genre" title={`Thể loại: ${genreText}`}>
+          🎭 {genreText}
+        </div>
+      )}
       <div className="movie-meta">
         {movie.format || "2D, 3D"} · {movie.duration || 120} phút
       </div>
